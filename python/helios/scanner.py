@@ -455,7 +455,7 @@ SCANNER_REGISTRY: dict[str, ScannerFactory] = {}
 
 # Gaussian beam: full width at 1/e² intensity = 2 / sqrt(2 ln 2) × FWHM (≈ 1.6986)
 FWHM_TO_1_OVER_E2 = 2 / math.sqrt(2 * math.log(2))
-# Gaussian beam: full width at 1/e intensity × √2 = full width at 1/e² 
+# Gaussian beam: full width at 1/e intensity × √2 = full width at 1/e²
 ONE_OVER_E_TO_1_OVER_E2 = math.sqrt(2)
 
 
@@ -589,7 +589,9 @@ def optech_3100() -> Scanner:
                 scan_frequency_max=70 * units.Hz,
                 scan_product=1000,
             ),
-            beam_divergence=0.3 * units.mrad * ONE_OVER_E_TO_1_OVER_E2,  # or 0.8 mrad (dual)
+            beam_divergence=0.3
+            * units.mrad
+            * ONE_OVER_E_TO_1_OVER_E2,  # or 0.8 mrad (dual)
             pulse_length=8 * units.ns,
             wavelength=1064 * units.nm,
             max_returns=4,
@@ -778,7 +780,8 @@ def riegl_vux_1uav22() -> Scanner:
             # pulse length not known
             detector=Detector(
                 accuracy=0.01 * units.m,
-                range_min=1.5 * units.m,  # at pulse frequency >= 1000 kHz (depends on power)
+                range_min=1.5
+                * units.m,  # at pulse frequency >= 1000 kHz (depends on power)
             ),
         )
     )
@@ -816,6 +819,7 @@ def riegl_vux_1ha22() -> Scanner:
             ),
         )
     )
+
 
 @registered_scanner("riegl_minivux_3uav")
 def riegl_minivux_3uav() -> Scanner:
@@ -1240,7 +1244,8 @@ def riegl_vz_1000() -> Scanner:
                 scan_angle_effective_max=50 * units.deg,
             ),
             beam_divergence=0.3 * units.mrad,
-            pulse_length=3 * units.ns,  # not known, estimated to be the same as for riegl vz-400
+            pulse_length=3
+            * units.ns,  # not known, estimated to be the same as for riegl vz-400
             detector=Detector(
                 accuracy=0.008 * units.m,
                 range_min=2.5 * units.m,
@@ -1711,7 +1716,9 @@ def velodyne_hdl_64e() -> Scanner:
         )
     )
 
+
 ### "Fantasy" Scanners
+
 
 @registered_scanner("tractor_scanner")
 def tractor_scanner() -> Scanner:

@@ -47,7 +47,7 @@ from helios.scanner import (
     list_scanners,
     scanner_from_name,
     FWHM_TO_1_OVER_E2,
-    ONE_OVER_E_TO_1_OVER_E2
+    ONE_OVER_E_TO_1_OVER_E2,
 )
 from helios.scene import DynamicScene, StaticScene, ScenePart, BoundingBox
 from helios.settings import (
