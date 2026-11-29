@@ -79,8 +79,7 @@ public:
                    lws.ewAttrStart,
                    lws.fwiAttrStart,
                    lws.hoiAttrStart,
-                   lws.ampAttrStart,
-                   lws.ampDbAttrStart);
+                   lws.ampAttrStart);
     }
     if (!lmws) {
       throw std::runtime_error(

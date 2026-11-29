@@ -58,8 +58,7 @@ public:
                                                     lws.ewAttrStart,
                                                     lws.fwiAttrStart,
                                                     lws.hoiAttrStart,
-                                                    lws.ampAttrStart,
-                                                    lws.ampDbAttrStart);
+                                                    lws.ampAttrStart);
   }
 
   virtual ~LasSyncFileMeasurementWriter()

@@ -582,7 +582,7 @@ meas_dtype = np.dtype(
         ("distance", "f8"),
         ("incidence_angle", "f8"),
         ("intensity", "f8"),
-        ("amplitude_db", "f8"),
+        ("helios_amplitude", "f8"),
         ("echo_width", "f8"),
         ("return_number", "i4"),
         ("number_of_returns", "i4"),

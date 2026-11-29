@@ -419,9 +419,11 @@ def test_survey_run_las_output(survey, tmp_path):
         "echo_width",
         "fullwaveIndex",
         "hitObjectId",
+        "heliosAmplitude",
     ]
     for name in names_to_check:
         assert name in column_names
+    assert np.any(np.asarray(las.intensity) > 0)
 
 
 def test_survey_run_laz_output(survey, tmp_path):
@@ -454,6 +456,34 @@ def test_survey_run_laspy_output(survey):
     assert len(las.points) == 352
     assert all(las.return_number == np.ones_like(las.return_number))
     assert traj.shape == (101,)
+
+
+def test_npy_intensity_is_amplitude_in_db(survey):
+    points, _ = survey.run(format=OutputFormat.NPY)
+
+    db = points["intensity"]
+    amplitude = points["helios_amplitude"]
+    assert np.all(np.isfinite(db))
+    assert np.all(amplitude > 0)
+    # Detected returns are at or above the detection threshold
+    assert np.all(db >= -1e-9)
+    # Single device: dB is relative to one threshold, so the offset to
+    # 10 log10(amplitude) is the same for all points
+    offset = db - 10.0 * np.log10(amplitude)
+    assert np.allclose(offset, offset[0])
+
+
+def test_laspy_intensity_follows_amplitude(survey):
+    las, _ = survey.run(format=OutputFormat.LASPY)
+
+    assert "heliosAmplitude" in las.point_format.extra_dimension_names
+    intensity = np.asarray(las.intensity)
+    amplitude = np.asarray(las.heliosAmplitude)
+    # Not quantized to zero any more (regression: linear [0, 1e6] window)
+    assert np.any(intensity > 0)
+    # dB mapping is monotonic in the linear amplitude
+    order = np.argsort(amplitude, kind="stable")
+    assert np.all(np.diff(intensity[order].astype(np.int64)) >= 0)
 
 
 def test_set_gpstime(survey):
@@ -1028,6 +1058,7 @@ def test_measurement_fields(survey):
         "distance",
         "incidence_angle",
         "intensity",
+        "helios_amplitude",
         "echo_width",
         "return_number",
         "number_of_returns",

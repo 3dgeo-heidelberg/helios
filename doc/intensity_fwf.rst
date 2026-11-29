@@ -558,6 +558,53 @@ HELIOS++ intensity is based on Phong's Bidirectional Reflectance Distribution Fu
 
    The approximation is applied for wavelengths from 0.5 to 2.0 micrometres, including both endpoints. Outside this range, HELIOS logs a warning and assumes zero extinction (unit atmospheric transmission).
 
+.. _intensity-output:
+
+Intensity in the point cloud output
+-----------------------------------
+
+The ``intensity`` of each point is the peak amplitude of its waveform return in dB, relative to the detection threshold :math:`I_\mathrm{thr}` of the scanning device (``receivedEnergyMin_W`` in XML, ``received_energy_min`` in Python):
+
+.. math::
+   A_\mathrm{dB} = 10 \log_{10} \left( \frac{I}{I_\mathrm{thr}} \right)
+
+Here :math:`I` is the waveform sample at the detected peak, on the nanowatt scale of the waveform output (received peak power in watts times :math:`10^9`). Only returns at or above the threshold are recorded, so :math:`A_\mathrm{dB} \geq 0`, and 0 dB means just detectable, as with the amplitude reported by commercial scanners. If the threshold is not positive, a reference of 1 is used instead (dB re 1 nW).
+
+The output formats carry the same quantities and differ only in how intensity is stored:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Output
+     - ``intensity``
+     - Linear amplitude :math:`I`
+   * - NPY
+     - :math:`A_\mathrm{dB}` (float)
+     - ``helios_amplitude``
+   * - LASPY, LAS, LAZ
+     - :math:`A_\mathrm{dB}` mapped to 16 bit (see below)
+     - extra field ``heliosAmplitude``
+   * - XYZ
+     - :math:`A_\mathrm{dB}` (4th column, 4 decimals)
+     - not written
+
+The 16 bit LAS ``intensity`` field maps a window :math:`[A_\mathrm{min}, A_\mathrm{max}]` linearly onto :math:`[0, 65535]`:
+
+.. math::
+   \mathrm{intensity} = \mathrm{round}\left( 65535 \, \frac{\mathrm{clip}(A_\mathrm{dB}, A_\mathrm{min}, A_\mathrm{max}) - A_\mathrm{min}}{A_\mathrm{max} - A_\mathrm{min}} \right)
+
+Values outside the window are clipped. The default window is 0 to 96 dB, about the dynamic range of a 16 bit linear quantity, which gives roughly 680 intensity counts per dB. Received amplitudes typically span several orders of magnitude, so a logarithmic quantity avoids the problem of a linear 16 bit mapping, where weak returns round to zero. The window is fixed when the writer is created, so intensities are comparable between simulations that use the same window.
+
+The window can be changed in Python:
+
+.. code-block:: python
+
+   output_settings = helios.OutputSettings(
+       format=helios.OutputFormat.LAZ, las_intensity_range_db=(0.0, 80.0)
+   )
+
+or on the Python command line with ``--lasIntensityRangeDb 0 80``. Both bounds must be finite and the minimum must be smaller than the maximum. The same mapping is applied to the LAS, LAZ and LASPY outputs. The ``helios++`` C++ executable always uses the default window. With the default window one intensity count corresponds to about 0.0015 dB, so the quantization is negligible for most purposes. The exact value can be recomputed from ``heliosAmplitude`` and the detection threshold.
+
 References
 ----------
 

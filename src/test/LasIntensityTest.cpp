@@ -60,12 +60,9 @@ TEST_CASE("LAS intensity maps the amplitude dB window onto 16 bits",
   opener.set_file_name(path.string().c_str());
   LASreader* reader = opener.open();
   REQUIRE(reader != nullptr);
-  I32 const ampIdx =
-    reader->header.get_attribute_index("heliosAmplitude");
-  I32 const ampDbIdx =
-    reader->header.get_attribute_index("heliosAmplitude_dB");
+  // Linear amplitude is kept as extra field; dB is only in intensity
+  I32 const ampIdx = reader->header.get_attribute_index("heliosAmplitude");
   REQUIRE(ampIdx >= 0);
-  REQUIRE(ampDbIdx >= 0);
 
   std::size_t i = 0;
   while (reader->read_point()) {
@@ -73,9 +70,6 @@ TEST_CASE("LAS intensity maps the amplitude dB window onto 16 bits",
     LASpoint const& p = reader->point;
     CHECK(p.get_intensity() == expectedIntensity[i]);
     CHECK(p.get_attribute_as_float(ampIdx) == Catch::Approx(amplitudes[i]));
-    CHECK(p.get_attribute_as_float(ampDbIdx) ==
-          Catch::Approx(Measurement::computeAmplitudeDb(amplitudes[i], 1e-4))
-            .margin(1e-9));
     ++i;
   }
   CHECK(i == amplitudes.size());

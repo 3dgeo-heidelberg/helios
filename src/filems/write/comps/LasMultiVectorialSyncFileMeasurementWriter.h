@@ -93,8 +93,7 @@ public:
                                                     lws[i].ewAttrStart,
                                                     lws[i].fwiAttrStart,
                                                     lws[i].hoiAttrStart,
-                                                    lws[i].ampAttrStart,
-                                                    lws[i].ampDbAttrStart));
+                                                    lws[i].ampAttrStart));
     }
   }
   /**

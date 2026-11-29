@@ -73,8 +73,7 @@ public:
            lws.ewAttrStart,
            lws.fwiAttrStart,
            lws.hoiAttrStart,
-           lws.ampAttrStart,
-           lws.ampDbAttrStart)
+           lws.ampAttrStart)
   {
     // Write strategy
     this->writeStrategy =

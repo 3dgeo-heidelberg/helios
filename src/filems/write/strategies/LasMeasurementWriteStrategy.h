@@ -80,10 +80,6 @@ protected:
    * @see filems::LasWriterSpec::ampAttrStart
    */
   I32 const& ampAttrStart;
-  /**
-   * @see filems::LasWriterSpec::ampDbAttrStart
-   */
-  I32 const& ampDbAttrStart;
 
 public:
   // ***  CONSTRUCTION / DESTRUCTION  *** //
@@ -103,8 +99,7 @@ public:
                               I32 const& ewAttrStart,
                               I32 const& fwiAttrStart,
                               I32 const& hoiAttrStart,
-                              I32 const& ampAttrStart,
-                              I32 const& ampDbAttrStart)
+                              I32 const& ampAttrStart)
     : lw(lw)
     , lp(lp)
     , scaleFactorInverse(scaleFactorInverse)
@@ -116,7 +111,6 @@ public:
     , fwiAttrStart(fwiAttrStart)
     , hoiAttrStart(hoiAttrStart)
     , ampAttrStart(ampAttrStart)
-    , ampDbAttrStart(ampDbAttrStart)
   {
   }
   virtual ~LasMeasurementWriteStrategy() = default;
@@ -181,7 +175,6 @@ protected:
     I32 const hoi = m.hitObjectId.empty() ? 0 : I32(std::stoi(m.hitObjectId));
     lp.set_attribute(hoiAttrStart, hoi);
     lp.set_attribute(ampAttrStart, F64(m.intensity));
-    lp.set_attribute(ampDbAttrStart, F64(m.amplitudeDb));
   }
 };
 

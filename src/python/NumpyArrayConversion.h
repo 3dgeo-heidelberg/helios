@@ -62,7 +62,7 @@ measurements_to_numpy(const std::vector<Measurement>& measurements)
   meas_fields.append(py::make_tuple("distance", "f8"));
   meas_fields.append(py::make_tuple("incidence_angle", "f8"));
   meas_fields.append(py::make_tuple("intensity", "f8"));
-  meas_fields.append(py::make_tuple("amplitude_db", "f8"));
+  meas_fields.append(py::make_tuple("helios_amplitude", "f8"));
   meas_fields.append(py::make_tuple("echo_width", "f8"));
   meas_fields.append(py::make_tuple("return_number", "i4"));
   meas_fields.append(py::make_tuple("number_of_returns", "i4"));
@@ -96,7 +96,7 @@ measurements_to_numpy(const std::vector<Measurement>& measurements)
   size_t off_dist = offsets["distance"];
   size_t off_inc = offsets["incidence_angle"];
   size_t off_intens = offsets["intensity"];
-  size_t off_amp_db = offsets["amplitude_db"];
+  size_t off_amp = offsets["helios_amplitude"];
   size_t off_width = offsets["echo_width"];
   size_t off_ret = offsets["return_number"];
   size_t off_number_of_returns = offsets["number_of_returns"];
@@ -121,8 +121,10 @@ measurements_to_numpy(const std::vector<Measurement>& measurements)
 
     *reinterpret_cast<double*>(row + off_dist) = m.distance;
     *reinterpret_cast<double*>(row + off_inc) = m.incidenceAngle;
-    *reinterpret_cast<double*>(row + off_intens) = m.intensity;
-    *reinterpret_cast<double*>(row + off_amp_db) = m.amplitudeDb;
+    // intensity: amplitude in dB re detection threshold (as in LAS/XYZ)
+    *reinterpret_cast<double*>(row + off_intens) = m.amplitudeDb;
+    // helios_amplitude: linear amplitude (Measurement::intensity)
+    *reinterpret_cast<double*>(row + off_amp) = m.intensity;
     *reinterpret_cast<double*>(row + off_width) = m.echo_width;
     *reinterpret_cast<int32_t*>(row + off_ret) = m.returnNumber;
     *reinterpret_cast<int32_t*>(row + off_number_of_returns) =
@@ -183,9 +185,13 @@ numpy_to_measurements(py::array arr)
         return glm::dvec3(src[0], src[1], src[2]);
       });
     m.distance = read_field<double>(row, offsets.at("distance"));
-    m.intensity = read_field<double>(row, offsets.at("intensity"));
-    if (auto const it = offsets.find("amplitude_db"); it != offsets.end())
-      m.amplitudeDb = read_field<double>(row, it->second);
+    m.amplitudeDb = read_field<double>(row, offsets.at("intensity"));
+    // The linear amplitude is optional, so arrays without it still load
+    if (auto const it = offsets.find("helios_amplitude");
+        it != offsets.end())
+      m.intensity = read_field<double>(row, it->second);
+    else
+      m.intensity = std::numeric_limits<double>::quiet_NaN();
     m.incidenceAngle = read_field<double>(row, offsets.at("incidence_angle"));
     m.echo_width = read_field<double>(row, offsets.at("echo_width"));
     m.returnNumber = read_field<int32_t>(row, offsets.at("return_number"));

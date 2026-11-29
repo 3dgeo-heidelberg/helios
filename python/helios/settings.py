@@ -206,9 +206,10 @@ class OutputSettings(Model, UpdateableMixin):
     :param las_intensity_range_db: The (min, max) window in dB of amplitude
         relative to the detection threshold (``received_energy_min``) that is
         linearly mapped onto the 16 bit LAS intensity range [0, 65535]. Values
-        outside are clipped. Used for LAS, LAZ and LASPY output. The raw
-        amplitude and the amplitude in dB are additionally written as extra
-        fields.
+        outside are clipped. Used for LAS, LAZ and LASPY output. NPY and XYZ
+        output store the unquantized amplitude in dB as intensity. The linear
+        amplitude is written as ``heliosAmplitude`` (LAS/LAZ/LASPY) or
+        ``helios_amplitude`` (NPY).
     :type format: OutputFormat
     :type split_by_channel: bool
     :type output_dir: CreatedDirectory

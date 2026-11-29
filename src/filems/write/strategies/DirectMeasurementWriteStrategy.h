@@ -74,7 +74,7 @@ protected:
     std::stringstream ss;
     ss << std::setprecision(4) << std::fixed;
     ss << shifted.x << " " << shifted.y << " " << shifted.z << " "
-       << m.intensity << " " << m.echo_width << " " << m.returnNumber << " "
+       << m.amplitudeDb << " " << m.echo_width << " " << m.returnNumber << " "
        << m.pulseReturnNumber << " " << m.fullwaveIndex << " " << m.hitObjectId
        << " " << m.classification << " " << std::setprecision(9) << std::fixed
        << m.gpsTime / 1000000000.0 << std::endl;

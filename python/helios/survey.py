@@ -341,7 +341,6 @@ class Survey(Model, cpp_class=_helios.Survey):
                         laspy.ExtraBytesParams("fullwaveIndex", "i4"),
                         laspy.ExtraBytesParams("hitObjectId", "i4"),
                         laspy.ExtraBytesParams("heliosAmplitude", "f8"),
-                        laspy.ExtraBytesParams("heliosAmplitude_dB", "f8"),
                     ]
                 )
                 header.generating_software = "HELIOS++"
@@ -353,7 +352,7 @@ class Survey(Model, cpp_class=_helios.Survey):
                 las.y = measurements["position"][:, 1]
                 las.z = measurements["position"][:, 2]
                 las.intensity = _amplitude_db_to_las_intensity(
-                    measurements["amplitude_db"],
+                    measurements["intensity"],
                     *output_settings.las_intensity_range_db,
                 )
                 las.return_number = measurements["return_number"]
@@ -363,8 +362,7 @@ class Survey(Model, cpp_class=_helios.Survey):
                 las.echo_width = measurements["echo_width"]
                 las.fullwaveIndex = measurements["fullwave_index"]
                 las.hitObjectId = measurements["hit_object_id"]
-                las.heliosAmplitude = measurements["intensity"]
-                las.heliosAmplitude_dB = measurements["amplitude_db"]
+                las.heliosAmplitude = measurements["helios_amplitude"]
 
                 return las, trajectories
 
