@@ -453,6 +453,11 @@ class MultiScanner(Scanner, cpp_class=_helios.MultiScanner):
 ScannerFactory = Callable[[], Scanner]
 SCANNER_REGISTRY: dict[str, ScannerFactory] = {}
 
+# Gaussian beam: full width at 1/e² intensity = 2 / sqrt(2 ln 2) × FWHM (≈ 1.6986)
+FWHM_TO_1_OVER_E2 = 2 / math.sqrt(2 * math.log(2))
+# Gaussian beam: full width at 1/e intensity × √2 = full width at 1/e² 
+ONE_OVER_E_TO_1_OVER_E2 = math.sqrt(2)
+
 
 def registered_scanner(name: str):
     """Register a predefined scanner factory under name."""
@@ -496,13 +501,13 @@ def leica_als50() -> Scanner:
             id="leica_als50",
             supported_pulse_frequencies=(83000 * units.Hz,),
             optics=OscillatingOptics(
-                scan_angle_max=0.6544984694978736 * units.rad,
+                scan_angle_max=37.5 * units.deg,
                 scan_frequency_min=25 * units.Hz,
                 scan_frequency_max=70 * units.Hz,
                 scan_product=1000000,
             ),
-            beam_divergence=0.00033 * units.rad,
-            pulse_length=1e-08 * units.s,
+            beam_divergence=0.33 * units.mrad,
+            pulse_length=10 * units.ns,
             detector=Detector(
                 accuracy=0.05 * units.m,
                 range_min=200 * units.m,
@@ -523,13 +528,14 @@ def leica_als50_ii() -> Scanner:
                 150000 * units.Hz,
             ),
             optics=OscillatingOptics(
-                scan_angle_max=0.6544984694978736 * units.rad,
+                scan_angle_max=37.5 * units.deg,
                 scan_frequency_min=0 * units.Hz,
                 scan_frequency_max=90 * units.Hz,
                 scan_product=1000000,
             ),
-            beam_divergence=0.00022 * units.rad,
-            pulse_length=1e-08 * units.s,
+            beam_divergence=0.22 * units.mrad,
+            pulse_length=10 * units.ns,
+            wavelength=1064 * units.nm,
             max_returns=4,
             detector=Detector(
                 accuracy=0.05 * units.m,
@@ -547,18 +553,19 @@ def optech_2033() -> Scanner:
             id="optech_2033",
             supported_pulse_frequencies=(33000 * units.Hz,),
             optics=OscillatingOptics(
-                scan_angle_max=0.3490658503988659 * units.rad,
+                scan_angle_max=20 * units.deg,
                 scan_frequency_min=0 * units.Hz,
-                scan_frequency_max=30 * units.Hz,
+                scan_frequency_max=40 * units.Hz,
                 scan_product=590,
             ),
             beam_origin_position=(0, 0.085, 0.06),
-            beam_divergence=0.000424 * units.rad,
-            pulse_length=8e-09 * units.s,
-            wavelength=1.047e-06 * units.m,
+            beam_divergence=0.3 * units.mrad * ONE_OVER_E_TO_1_OVER_E2,
+            pulse_length=8 * units.ns,
+            wavelength=1047 * units.nm,
+            max_returns=2,
             detector=Detector(
                 accuracy=0.01 * units.m,
-                range_min=1 * units.m,
+                range_min=300 * units.m,
             ),
         )
     )
@@ -571,19 +578,20 @@ def optech_3100() -> Scanner:
             pulse_amplitude=16.0 / math.exp(2),
             id="optech_3100",
             supported_pulse_frequencies=(
-                33000 * units.Hz,
-                50000 * units.Hz,
-                70000 * units.Hz,
-                100000 * units.Hz,
+                33 * units.kHz,
+                50 * units.kHz,
+                70 * units.kHz,
+                100 * units.kHz,
             ),
             optics=OscillatingOptics(
-                scan_angle_max=0.4363323129985824 * units.rad,
+                scan_angle_max=25 * units.deg,
                 scan_frequency_min=0 * units.Hz,
                 scan_frequency_max=70 * units.Hz,
                 scan_product=1000,
             ),
-            beam_divergence=0.000424 * units.rad,
-            pulse_length=8e-09 * units.s,
+            beam_divergence=0.3 * units.mrad * ONE_OVER_E_TO_1_OVER_E2,  # or 0.8 mrad (dual)
+            pulse_length=8 * units.ns,
+            wavelength=1064 * units.nm,
             max_returns=4,
             detector=Detector(
                 accuracy=0.015 * units.m,
@@ -599,15 +607,16 @@ def optech_galaxy() -> Scanner:
         device=ScanningDevice(
             pulse_amplitude=16.0 / math.exp(2),
             id="optech_galaxy",
-            supported_pulse_frequencies=(35000 * units.Hz, 550000 * units.Hz),
+            supported_pulse_frequencies=(35 * units.kHz, 550 * units.kHz),
             optics=OscillatingOptics(
-                scan_angle_max=0.5235987755982988 * units.rad,
+                scan_angle_max=30 * units.deg,
                 scan_frequency_min=0 * units.Hz,
                 scan_frequency_max=120 * units.Hz,
                 scan_product=2000,
             ),
-            beam_divergence=0.000354 * units.rad,
-            pulse_length=8e-09 * units.s,
+            beam_divergence=0.25 * units.mrad * ONE_OVER_E_TO_1_OVER_E2,
+            # pulse length not known
+            wavelength=1064 * units.nm,
             max_returns=8,
             detector=Detector(
                 accuracy=0.03 * units.m,
@@ -624,20 +633,20 @@ def riegl_lms_q560() -> Scanner:
             pulse_amplitude=16.0 / math.exp(2),
             id="riegl_lms-q560",
             supported_pulse_frequencies=(
-                50000 * units.Hz,
-                100000 * units.Hz,
-                180000 * units.Hz,
-                200000 * units.Hz,
-                240000 * units.Hz,
+                50 * units.kHz,
+                100 * units.kHz,
+                180 * units.kHz,
+                200 * units.kHz,
+                240 * units.kHz,
             ),
             optics=RotatingOptics(
-                scan_angle_max=0.7853981633974483 * units.rad,
+                scan_angle_max=45 * units.deg,
                 scan_frequency_min=10 * units.Hz,
                 scan_frequency_max=160 * units.Hz,
-                scan_angle_effective_max=0.39269908169872414 * units.rad,
+                scan_angle_effective_max=30 * units.deg,
             ),
-            beam_divergence=0.0005 * units.rad,
-            pulse_length=4e-09 * units.s,
+            beam_divergence=0.5 * units.mrad,
+            # pulse length not known
             detector=Detector(
                 accuracy=0.02 * units.m,
                 range_min=30 * units.m,
@@ -653,19 +662,20 @@ def riegl_lms_q780() -> Scanner:
             pulse_amplitude=16.0 / math.exp(2),
             id="riegl_lms-q780",
             supported_pulse_frequencies=(
-                100000 * units.Hz,
-                200000 * units.Hz,
-                300000 * units.Hz,
-                400000 * units.Hz,
+                100 * units.kHz,
+                200 * units.kHz,
+                300 * units.kHz,
+                400 * units.kHz,
             ),
             optics=RotatingOptics(
-                scan_angle_max=0.7853981633974483 * units.rad,
+                scan_angle_max=45 * units.deg,
                 scan_frequency_min=10 * units.Hz,
                 scan_frequency_max=200 * units.Hz,
-                scan_angle_effective_max=0.5235987755982988 * units.rad,
+                scan_angle_effective_max=30 * units.deg,
             ),
-            beam_divergence=0.00025 * units.rad,
-            pulse_length=4e-09 * units.s,
+            beam_divergence=0.25 * units.mrad,
+            wavelength=1064 * units.nm,
+            pulse_length=3 * units.ns,
             detector=Detector(
                 accuracy=0.02 * units.m,
                 range_min=50 * units.m,
@@ -681,21 +691,22 @@ def riegl_vq_780i() -> Scanner:
             pulse_amplitude=16.0 / math.exp(2),
             id="riegl_vq_780i",
             supported_pulse_frequencies=(
-                150000 * units.Hz,
-                250000 * units.Hz,
-                350000 * units.Hz,
-                500000 * units.Hz,
-                700000 * units.Hz,
-                1000000 * units.Hz,
+                150 * units.kHz,
+                250 * units.kHz,
+                350 * units.kHz,
+                500 * units.kHz,
+                700 * units.kHz,
+                1000 * units.kHz,
             ),
             optics=RotatingOptics(
-                scan_angle_max=0.7853981633974483 * units.rad,
+                scan_angle_max=45 * units.deg,
                 scan_frequency_min=20 * units.Hz,
                 scan_frequency_max=300 * units.Hz,
-                scan_angle_effective_max=0.5235987755982988 * units.rad,
+                scan_angle_effective_max=30 * units.deg,
             ),
-            beam_divergence=0.00025 * units.rad,
-            pulse_length=4e-09 * units.s,
+            beam_divergence=0.25 * units.mrad,
+            pulse_length=3 * units.ns,
+            wavelength=1064 * units.nm,
             detector=Detector(
                 accuracy=0.02 * units.m,
                 range_min=100 * units.m,
@@ -711,25 +722,25 @@ def riegl_vux_1uav() -> Scanner:
             pulse_amplitude=16.0 / math.exp(2),
             id="riegl_vux-1uav",
             supported_pulse_frequencies=(
-                50000 * units.Hz,
-                100000 * units.Hz,
-                200000 * units.Hz,
-                300000 * units.Hz,
-                380000 * units.Hz,
-                550000 * units.Hz,
+                50 * units.kHz,
+                100 * units.kHz,
+                200 * units.kHz,
+                300 * units.kHz,
+                380 * units.kHz,
+                550 * units.kHz,
             ),
             optics=RotatingOptics(
-                scan_angle_max=3.141592653589793 * units.rad,
+                scan_angle_max=180 * units.deg,
                 scan_frequency_min=10 * units.Hz,
                 scan_frequency_max=200 * units.Hz,
-                scan_angle_effective_max=2.8797932657906435 * units.rad,
+                scan_angle_effective_max=165 * units.deg,
             ),
             beam_origin_position=(0, 0.085, 0.06),
             beam_origin_attitude=Rotation.from_axis_angles(
                 rotations=(("x", 90 * units.deg), ("z", 90 * units.deg))
             ),
-            beam_divergence=0.0005 * units.rad,
-            pulse_length=4e-09 * units.s,
+            beam_divergence=0.5 * units.mrad,
+            # pulse length not known
             detector=Detector(
                 accuracy=0.01 * units.m,
                 range_min=3 * units.m,
@@ -745,29 +756,29 @@ def riegl_vux_1uav22() -> Scanner:
             pulse_amplitude=16.0 / math.exp(2),
             id="riegl_vux-1uav22",
             supported_pulse_frequencies=(
-                50000 * units.Hz,
-                100000 * units.Hz,
-                200000 * units.Hz,
-                400000 * units.Hz,
-                600000 * units.Hz,
-                800000 * units.Hz,
-                1200000 * units.Hz,
+                50 * units.kHz,
+                100 * units.kHz,
+                200 * units.kHz,
+                400 * units.kHz,
+                600 * units.kHz,
+                800 * units.kHz,
+                1200 * units.kHz,
             ),
             optics=RotatingOptics(
-                scan_angle_max=3.141592653589793 * units.rad,
+                scan_angle_max=180 * units.deg,
                 scan_frequency_min=10 * units.Hz,
                 scan_frequency_max=200 * units.Hz,
-                scan_angle_effective_max=3.141592653589793 * units.rad,
+                scan_angle_effective_max=180 * units.deg,
             ),
             beam_origin_position=(0, 0.085, 0.06),
             beam_origin_attitude=Rotation.from_axis_angles(
                 rotations=(("x", 90 * units.deg), ("z", 90 * units.deg))
             ),
-            beam_divergence=0.0005 * units.rad,
-            pulse_length=4e-09 * units.s,
+            beam_divergence=0.5 * units.mrad,
+            # pulse length not known
             detector=Detector(
                 accuracy=0.01 * units.m,
-                range_min=3 * units.m,
+                range_min=1.5 * units.m,  # at pulse frequency >= 1000 kHz (depends on power)
             ),
         )
     )
@@ -780,25 +791,25 @@ def riegl_vux_1ha22() -> Scanner:
             pulse_amplitude=16.0 / math.exp(2),
             id="riegl_vux-1ha22",
             supported_pulse_frequencies=(
-                300000 * units.Hz,
-                500000 * units.Hz,
-                1000000 * units.Hz,
-                1250000 * units.Hz,
-                1500000 * units.Hz,
-                1800000 * units.Hz,
+                300 * units.kHz,
+                500 * units.kHz,
+                1000 * units.kHz,
+                1250 * units.kHz,
+                1500 * units.kHz,
+                1800 * units.kHz,
             ),
             optics=RotatingOptics(
-                scan_angle_max=3.141592653589793 * units.rad,
+                scan_angle_max=180 * units.deg,
                 scan_frequency_min=10 * units.Hz,
                 scan_frequency_max=250 * units.Hz,
-                scan_angle_effective_max=3.141592653589793 * units.rad,
+                scan_angle_effective_max=180 * units.deg,
             ),
             beam_origin_position=(0, 0.015, 0),
             beam_origin_attitude=Rotation.from_axis_angles(
                 rotations=(("x", 90 * units.deg), ("z", 90 * units.deg))
             ),
-            beam_divergence=0.0005 * units.rad,
-            pulse_length=4e-09 * units.s,
+            beam_divergence=0.5 * units.mrad,
+            # pulse length not known
             detector=Detector(
                 accuracy=0.005 * units.m,
                 range_min=1 * units.m,
@@ -806,29 +817,99 @@ def riegl_vux_1ha22() -> Scanner:
         )
     )
 
+@registered_scanner("riegl_minivux_3uav")
+def riegl_minivux_3uav() -> Scanner:
+    return SingleScanner(
+        device=ScanningDevice(
+            pulse_amplitude=16.0 / math.exp(2),
+            id="riegl_minivux-3uav",
+            supported_pulse_frequencies=(
+                100 * units.kHz,
+                200 * units.kHz,
+                300 * units.kHz,
+            ),
+            optics=RotatingOptics(
+                scan_angle_max=180 * units.deg,
+                scan_frequency_min=10 * units.Hz,
+                scan_frequency_max=100 * units.Hz,
+                scan_angle_effective_max=180 * units.deg,
+            ),
+            beam_origin_position=(0, 0.085, 0.06),
+            beam_origin_attitude=Rotation.from_axis_angles(
+                rotations=(("x", 90 * units.deg), ("z", 90 * units.deg))
+            ),
+            # Datasheet: 0.5 × 1.6 mrad, FWHM (50 % peak intensity)
+            beam_divergence_x=0.5 * units.mrad * FWHM_TO_1_OVER_E2,
+            beam_divergence_y=1.6 * units.mrad * FWHM_TO_1_OVER_E2,
+            pulse_length=6 * units.ns,  # technical manual, Section 2.5 Laser Safety
+            wavelength=905 * units.nm,  # technical manual, Section 2.5 Laser Safety
+            detector=Detector(
+                accuracy=0.015 * units.m,
+                range_min=2 * units.m,
+            ),
+        )
+    )
 
-@registered_scanner("riegl_vq_880g")
-def riegl_vq_880g() -> Scanner:
+
+# RIEGL VQ-880-G II: two independent channels (green and infrared) with different
+# optics and pulse frequencies, defined here as two separate scanners
+# (a MultiScanner shares one pulse frequency across all channels).
+
+
+@registered_scanner("riegl_vq_880gii_green")
+def riegl_vq_880gii_green() -> Scanner:
     return SingleScanner(
         device=ScanningDevice(
             pulse_amplitude=16.0 / math.exp(2),
             id="riegl_vq-880g",
             supported_pulse_frequencies=(
-                200000 * units.Hz,
-                400000 * units.Hz,
-                550000 * units.Hz,
-                700000 * units.Hz,
+                200 * units.kHz,
+                400 * units.kHz,
+                550 * units.kHz,
+                700 * units.kHz,
             ),
             optics=ConicOptics(
-                scan_angle_max=0.3490658503988659 * units.rad,
+                scan_angle_max=20 * units.deg,
                 scan_frequency_min=30 * units.Hz,
                 scan_frequency_max=80 * units.Hz,
             ),
             beam_origin_position=(0, 0, -0.286),
-            beam_divergence=0.0007 * units.rad,
-            pulse_length=2e-09 * units.s,
-            wavelength=5.32e-07 * units.m,
+            beam_divergence=0.7 * units.mrad,  # selectable up to 2.0 mrad
+            pulse_length=1.5 * units.ns,
+            wavelength=532 * units.nm,
             max_returns=9,
+            detector=Detector(
+                accuracy=0.025 * units.m,
+                range_min=10 * units.m,
+            ),
+        )
+    )
+
+
+@registered_scanner("riegl_vq_880gii_infrared")
+def riegl_vq_880gii_infrared() -> Scanner:
+    # Scan pattern is specified as "curved parallel lines", which HELIOS does not
+    # support; approximated with rotating optics (2025-05 HW).
+    return SingleScanner(
+        device=ScanningDevice(
+            pulse_amplitude=16.0 / math.exp(2),
+            id="riegl_vq-880g-infrared",
+            supported_pulse_frequencies=(
+                150 * units.kHz,
+                300 * units.kHz,
+                600 * units.kHz,
+                900 * units.kHz,
+            ),
+            optics=RotatingOptics(
+                scan_angle_max=64 * units.deg,
+                scan_frequency_min=28 * units.Hz,
+                scan_frequency_max=200 * units.Hz,
+                scan_angle_effective_max=20 * units.deg,
+            ),
+            beam_origin_position=(0, 0.1355, -0.286),
+            beam_divergence=0.3 * units.mrad,
+            pulse_length=3 * units.ns,
+            wavelength=1064 * units.nm,
             detector=Detector(
                 accuracy=0.025 * units.m,
                 range_min=10 * units.m,
@@ -843,13 +924,13 @@ def riegl_vq_1560i() -> Scanner:
         (
             "0",
             (("y", 14 * units.deg),),
-            5.32e-07 * units.m,
+            1064 * units.nm,
             (0, 1, 0),
         ),
         (
             "1",
             (("y", -14 * units.deg),),
-            1.064e-06 * units.m,
+            1064 * units.nm,
             (0, 1, 0),
         ),
     )
@@ -859,25 +940,25 @@ def riegl_vq_1560i() -> Scanner:
                 pulse_amplitude=16.0 / math.exp(2),
                 id=channel_id,
                 supported_pulse_frequencies=(
-                    150000 * units.Hz,
-                    250000 * units.Hz,
-                    350000 * units.Hz,
-                    500000 * units.Hz,
-                    700000 * units.Hz,
-                    1000000 * units.Hz,
-                    2000000 * units.Hz,
+                    150 * units.kHz,
+                    250 * units.kHz,
+                    350 * units.kHz,
+                    500 * units.kHz,
+                    700 * units.kHz,
+                    1000 * units.kHz,
+                    2000 * units.kHz,
                 ),
                 optics=RotatingOptics(
-                    scan_angle_max=0.7853981633974483 * units.rad,
+                    scan_angle_max=45 * units.deg,
                     scan_frequency_min=40 * units.Hz,
                     scan_frequency_max=600 * units.Hz,
-                    scan_angle_effective_max=0.5235987755982988 * units.rad,
+                    scan_angle_effective_max=30 * units.deg,
                 ),
                 beam_origin_attitude=Rotation.from_axis_angles(
                     rotations=beam_origin_rotations
                 ),
-                beam_divergence=0.0007 * units.rad,
-                pulse_length=4e-09 * units.s,
+                beam_divergence=0.25 * units.mrad,
+                pulse_length=3 * units.ns,
                 wavelength=wavelength,
                 detector=Detector(
                     accuracy=0.02 * units.m,
@@ -899,16 +980,16 @@ def livox_mid70_als() -> Scanner:
             optics=RisleyOptics(
                 prisms=(
                     Prism(
-                        angle=0.5183627878423158 * units.rad,
+                        angle=29.7 * units.deg,
                         inclined_on_left=False,
                         refractive_index=1.5095,
-                        rotation_speed=-488.4129378759988 * units.rad / units.s,
+                        rotation_speed=-77.733333333 * units.turn / units.s,
                     ),
                     Prism(
-                        angle=0.5183627878423158 * units.rad,
+                        angle=29.7 * units.deg,
                         inclined_on_left=True,
                         refractive_index=1.5095,
-                        rotation_speed=763.8258938386095 * units.rad / units.s,
+                        rotation_speed=121.566666666 * units.turn / units.s,
                     ),
                 ),
                 air_refractive_index=1,
@@ -917,7 +998,8 @@ def livox_mid70_als() -> Scanner:
             beam_origin_attitude=Rotation.from_axis_angles(
                 rotations=(("x", 90 * units.deg), ("z", 90 * units.deg))
             ),
-            beam_divergence=0.00089 * units.rad,
+            beam_divergence_x=0.03 * units.deg * FWHM_TO_1_OVER_E2,
+            beam_divergence_y=0.28 * units.deg * FWHM_TO_1_OVER_E2,
             pulse_length=4e-09 * units.s,
             wavelength=9.05e-07 * units.m,
             max_returns=2,
@@ -935,18 +1017,21 @@ def livox_mid70_als() -> Scanner:
 
 @registered_scanner("livox_mid100_als")
 def livox_mid100_als() -> Scanner:
+    # Same as livox_mid100, but the three Mid-40 units fan out by +-30 deg about x
+    # instead of z: with an ALS scanner mount (beam pointing down, e.g. sr22),
+    # this spreads the three fields of view across-track.
     channel_specs = (
         (
             "0",
             (("x", -30 * units.deg),),
-            9.05e-07 * units.m,
+            905 * units.nm,
             (0, 1, 0),
         ),
         ("1", (), 9.05e-07 * units.m, (0, 1, 0)),
         (
             "2",
             (("x", 30 * units.deg),),
-            9.05e-07 * units.m,
+            905 * units.nm,
             (0, 1, 0),
         ),
     )
@@ -957,18 +1042,20 @@ def livox_mid100_als() -> Scanner:
                 id=channel_id,
                 supported_pulse_frequencies=(100000 * units.Hz,),
                 optics=RisleyOptics(
+                    # Wedge angles from Meyer et al. (in prep.): -17.9630° / +17.9630°,
+                    # i.e. PA-AP configuration (angled faces facing each other).
                     prisms=(
                         Prism(
-                            angle=0.3272160734931489 * units.rad,
-                            inclined_on_left=True,
+                            angle=17.9630 * units.deg,
+                            inclined_on_left=False,  # PA
                             refractive_index=1.51,
-                            rotation_speed=-763.8198200970015 * units.rad / units.s,
+                            rotation_speed=121.5666 * units.turn / units.s,
                         ),
                         Prism(
-                            angle=0.3135204748527494 * units.rad,
-                            inclined_on_left=True,
+                            angle=17.9630 * units.deg,
+                            inclined_on_left=True,  # AP
                             refractive_index=1.51,
-                            rotation_speed=488.4736753360625 * units.rad / units.s,
+                            rotation_speed=-77.7333 * units.turn / units.s,
                         ),
                     ),
                     air_refractive_index=1,
@@ -977,7 +1064,8 @@ def livox_mid100_als() -> Scanner:
                 beam_origin_attitude=Rotation.from_axis_angles(
                     rotations=beam_origin_rotations
                 ),
-                beam_divergence=0.00089 * units.rad,
+                beam_divergence_x=0.03 * units.deg * FWHM_TO_1_OVER_E2,
+                beam_divergence_y=0.28 * units.deg * FWHM_TO_1_OVER_E2,
                 pulse_length=4e-09 * units.s,
                 wavelength=wavelength,
                 max_returns=2,
@@ -994,44 +1082,46 @@ def livox_mid100_als() -> Scanner:
 @registered_scanner("dji_zenmuse_l2_repetitive")
 def dji_zenmuse_l2_repetitive() -> Scanner:
     channel_specs = (
-        ("0", 9.05e-07 * units.m, (-0.02687759, 0.99963873, 0)),
-        ("1", 9.05e-07 * units.m, (-0.01613028, 0.9998699, 0)),
-        ("2", 9.05e-07 * units.m, (-0.00537738, 0.99998554, 0)),
-        ("3", 9.05e-07 * units.m, (0.00537738, 0.99998554, 0)),
-        ("4", 9.05e-07 * units.m, (0.01613028, 0.9998699, 0)),
-        ("5", 9.05e-07 * units.m, (0.02687759, 0.99963873, 0)),
+        ("0", 905 * units.nm, (-0.02687759, 0.99963873, 0)),
+        ("1", 905 * units.nm, (-0.01613028, 0.9998699, 0)),
+        ("2", 905 * units.nm, (-0.00537738, 0.99998554, 0)),
+        ("3", 905 * units.nm, (0.00537738, 0.99998554, 0)),
+        ("4", 905 * units.nm, (0.01613028, 0.9998699, 0)),
+        ("5", 905 * units.nm, (0.02687759, 0.99963873, 0)),
     )
     return MultiScanner(
         channels=tuple(
             ScanningDevice(
                 pulse_amplitude=16.0 / math.exp(2),
                 id=channel_id,
+                # 240,000 kHz divided by 6 channels
                 supported_pulse_frequencies=(40000 * units.Hz,),
                 optics=RisleyOptics(
                     prisms=(
                         Prism(
-                            angle=0.48262734594065715 * units.rad,
+                            angle=27.65251 * units.deg,
                             inclined_on_left=False,
                             refractive_index=1.51,
-                            rotation_speed=314.1592653589793 * units.rad / units.s,
+                            rotation_speed=50 * units.turn / units.s,
                         ),
                         Prism(
-                            angle=0.5173765022820139 * units.rad,
+                            angle=29.64349 * units.deg,
                             inclined_on_left=True,
                             refractive_index=1.51,
-                            rotation_speed=-314.1592653589793 * units.rad / units.s,
+                            rotation_speed=-50 * units.turn / units.s,
                         ),
                         Prism(
-                            angle=0.04853551210285991 * units.rad,
+                            angle=2.78088 * units.deg,
                             inclined_on_left=True,
                             refractive_index=1.51,
-                            rotation_speed=-942.4777960769379 * units.rad / units.s,
+                            rotation_speed=-150 * units.turn / units.s,
                         ),
                     ),
                     air_refractive_index=1,
                     incident_beam=incident_beam,
                 ),
-                beam_divergence=0.00034 * units.rad,
+                beam_divergence_x=0.2 * units.mrad * FWHM_TO_1_OVER_E2,
+                beam_divergence_y=0.6 * units.mrad * FWHM_TO_1_OVER_E2,
                 pulse_length=4e-09 * units.s,
                 wavelength=wavelength,
                 max_returns=5,
@@ -1060,33 +1150,35 @@ def dji_zenmuse_l2_non_repetitive() -> Scanner:
             ScanningDevice(
                 pulse_amplitude=16.0 / math.exp(2),
                 id=channel_id,
+                # 240,000 Hz divided by six channels
                 supported_pulse_frequencies=(40000 * units.Hz,),
                 optics=RisleyOptics(
                     prisms=(
                         Prism(
-                            angle=0.48262734594065715 * units.rad,
+                            angle=27.65251 * units.deg,
                             inclined_on_left=False,
                             refractive_index=1.51,
-                            rotation_speed=66.15125986957884 * units.rad / units.s,
+                            rotation_speed=10.5283 * units.turn / units.s,
                         ),
                         Prism(
-                            angle=0.5173765022820139 * units.rad,
+                            angle=29.64349 * units.deg,
                             inclined_on_left=True,
                             refractive_index=1.51,
-                            rotation_speed=-324.55542376823865 * units.rad / units.s,
+                            rotation_speed=-51.6546 * units.turn / units.s,
                         ),
                         Prism(
-                            angle=0.04853551210285991 * units.rad,
+                            angle=2.78088 * units.deg,
                             inclined_on_left=True,
                             refractive_index=1.51,
-                            rotation_speed=66.15144836513805 * units.rad / units.s,
+                            rotation_speed=10.52833 * units.turn / units.s,
                         ),
                     ),
                     air_refractive_index=1,
                     incident_beam=incident_beam,
                 ),
-                beam_divergence=0.00034 * units.rad,
-                pulse_length=4e-09 * units.s,
+                beam_divergence_x=0.2 * units.mrad * FWHM_TO_1_OVER_E2,
+                beam_divergence_y=0.6 * units.mrad * FWHM_TO_1_OVER_E2,
+                # pulse length not known
                 wavelength=wavelength,
                 max_returns=5,
                 detector=Detector(
@@ -1103,25 +1195,27 @@ def dji_zenmuse_l2_non_repetitive() -> Scanner:
 def riegl_vz_400() -> Scanner:
     return SingleScanner(
         device=ScanningDevice(
+            # max average output: 9.0 mW
             pulse_amplitude=16.0 / math.exp(2),
             id="riegl_vz400",
-            supported_pulse_frequencies=(100000 * units.Hz, 300000 * units.Hz),
+            supported_pulse_frequencies=(100 * units.kHz, 300 * units.kHz),
             optics=RotatingOptics(
-                scan_angle_max=2.0943951023931953 * units.rad,
+                scan_angle_max=120 * units.deg,
                 scan_frequency_min=3 * units.Hz,
                 scan_frequency_max=120 * units.Hz,
-                scan_angle_effective_max=0.8726646259971648 * units.rad,
+                scan_angle_effective_max=50 * units.deg,
             ),
             beam_origin_position=(0, 0, 0.2),
-            beam_divergence=0.0003 * units.rad,
-            pulse_length=5e-09 * units.s,
+            beam_divergence=0.3 * units.mrad,
+            pulse_length=3 * units.ns,  # technical manual, Section 2.3 Laser Safety
+            wavelength=1550 * units.nm,
             detector=Detector(
                 accuracy=0.005 * units.m,
                 range_min=1.5 * units.m,
             ),
             head=ScannerHead(
                 rotation_axis=(0, 0, 1),
-                rotation_speed_max=1.0471975511965976 * units.rad / units.s,
+                rotation_speed_max=60 * units.deg / units.s,
             ),
         )
     )
@@ -1134,19 +1228,19 @@ def riegl_vz_1000() -> Scanner:
             pulse_amplitude=16.0 / math.exp(2),
             id="riegl_vz1000",
             supported_pulse_frequencies=(
-                70000 * units.Hz,
-                100000 * units.Hz,
-                150000 * units.Hz,
-                300000 * units.Hz,
+                70 * units.kHz,
+                100 * units.kHz,
+                150 * units.kHz,
+                300 * units.kHz,
             ),
             optics=RotatingOptics(
-                scan_angle_max=2.0943951023931953 * units.rad,
+                scan_angle_max=120 * units.deg,
                 scan_frequency_min=3 * units.Hz,
                 scan_frequency_max=120 * units.Hz,
-                scan_angle_effective_max=0.8726646259971648 * units.rad,
+                scan_angle_effective_max=50 * units.deg,
             ),
-            beam_divergence=0.0003 * units.rad,
-            pulse_length=4e-09 * units.s,
+            beam_divergence=0.3 * units.mrad,
+            pulse_length=3 * units.ns,  # not known, estimated to be the same as for riegl vz-400
             detector=Detector(
                 accuracy=0.008 * units.m,
                 range_min=2.5 * units.m,
@@ -1163,31 +1257,33 @@ def riegl_vz_1000() -> Scanner:
 def riegl_vz_2000i() -> Scanner:
     return SingleScanner(
         device=ScanningDevice(
+            # max average output: 9.0 mW
             pulse_amplitude=16.0 / math.exp(2),
             id="riegl_vz2000i",
             supported_pulse_frequencies=(
-                50000 * units.Hz,
-                100000 * units.Hz,
-                300000 * units.Hz,
-                600000 * units.Hz,
-                1200000 * units.Hz,
+                50 * units.kHz,
+                100 * units.kHz,
+                300 * units.kHz,
+                600 * units.kHz,
+                1200 * units.kHz,
             ),
             optics=RotatingOptics(
-                scan_angle_max=2.0943951023931953 * units.rad,
+                scan_angle_max=120 * units.deg,
                 scan_frequency_min=3 * units.Hz,
                 scan_frequency_max=240 * units.Hz,
-                scan_angle_effective_max=0.8726646259971648 * units.rad,
+                scan_angle_effective_max=50 * units.deg,  # +60°/-40° vertical range
             ),
             beam_origin_position=(0, 0, 0.2),
-            beam_divergence=0.00027 * units.rad,
-            pulse_length=5e-09 * units.s,
+            beam_divergence=0.27 * units.mrad,
+            pulse_length=3 * units.ns,
             detector=Detector(
                 accuracy=0.005 * units.m,
                 range_min=1.5 * units.m,
             ),
+            wavelength=1550 * units.nm,
             head=ScannerHead(
                 rotation_axis=(0, 0, 1),
-                rotation_speed_max=2.6179938779914944 * units.rad / units.s,
+                rotation_speed_max=150 * units.deg / units.s,
             ),
         )
     )
@@ -1200,19 +1296,20 @@ def riegl_vz_600i() -> Scanner:
             pulse_amplitude=16.0 / math.exp(2),
             id="riegl_vz600i",
             supported_pulse_frequencies=(
-                140000 * units.Hz,
-                600000 * units.Hz,
-                1200000 * units.Hz,
-                2200000 * units.Hz,
+                140 * units.kHz,
+                600 * units.kHz,
+                1200 * units.kHz,
+                2200 * units.kHz,
             ),
             optics=RotatingOptics(
-                scan_angle_max=0.9162978572970231 * units.rad,
+                scan_angle_max=52.5 * units.deg,
                 scan_frequency_min=4 * units.Hz,
                 scan_frequency_max=420 * units.Hz,
-                scan_angle_effective_max=0.9162978572970231 * units.rad,
+                scan_angle_effective_max=52.5 * units.deg,
             ),
             beam_origin_position=(0, 0, 0.2),
-            beam_divergence=0.00035 * units.rad,
+            beam_divergence=0.35 * units.mrad,
+            # TODO: Check in the technical manual!
             pulse_length=5e-09 * units.s,
             detector=Detector(
                 accuracy=0.005 * units.m,
@@ -1233,25 +1330,25 @@ def riegl_vq_450() -> Scanner:
             pulse_amplitude=16.0 / math.exp(2),
             id="riegl_vq-450",
             supported_pulse_frequencies=(
-                150000 * units.Hz,
-                200000 * units.Hz,
-                300000 * units.Hz,
-                380000 * units.Hz,
-                550000 * units.Hz,
-                550000 * units.Hz,
+                150 * units.kHz,
+                200 * units.kHz,
+                300 * units.kHz,
+                380 * units.kHz,
+                550 * units.kHz,
             ),
             optics=RotatingOptics(
-                scan_angle_max=6.283185307179586 * units.rad,
+                scan_angle_max=180 * units.deg,
                 scan_frequency_min=10 * units.Hz,
                 scan_frequency_max=200 * units.Hz,
-                scan_angle_effective_max=6.283185307179586 * units.rad,
+                scan_angle_effective_max=180 * units.deg,
             ),
             beam_origin_position=(0, 0.14, 0.126),
             beam_origin_attitude=Rotation.from_axis_angles(
                 rotations=(("x", 90 * units.deg), ("z", 90 * units.deg))
             ),
-            beam_divergence=0.0003 * units.rad,
-            pulse_length=4e-09 * units.s,
+            # 7mm @ exit aperture
+            beam_divergence=0.3 * units.mrad,
+            # pulse length not known
             detector=Detector(
                 accuracy=0.008 * units.m,
                 range_min=1.5 * units.m,
@@ -1268,26 +1365,29 @@ def livox_mid40() -> Scanner:
             id="livox_mid-40",
             supported_pulse_frequencies=(100000 * units.Hz,),
             optics=RisleyOptics(
+                # Wedge angles from Meyer et al. (in prep.): -17.9630° / +17.9630°,
+                # i.e. PA-AP configuration (angled faces facing each other).
                 prisms=(
                     Prism(
-                        angle=0.3272160734931489 * units.rad,
-                        inclined_on_left=True,
+                        angle=17.9630 * units.deg,
+                        inclined_on_left=False,  # PA
                         refractive_index=1.51,
-                        rotation_speed=-763.8198200970015 * units.rad / units.s,
+                        rotation_speed=121.5666 * units.turn / units.s,
                     ),
                     Prism(
-                        angle=0.3135204748527494 * units.rad,
-                        inclined_on_left=True,
+                        angle=17.9630 * units.deg,
+                        inclined_on_left=True,  # AP
                         refractive_index=1.51,
-                        rotation_speed=488.4736753360625 * units.rad / units.s,
+                        rotation_speed=-77.7333 * units.turn / units.s,
                     ),
                 ),
                 air_refractive_index=1,
                 incident_beam=(0, 1, 0),
             ),
-            beam_divergence=0.00089 * units.rad,
-            pulse_length=4e-09 * units.s,
-            wavelength=9.05e-07 * units.m,
+            beam_divergence_x=0.03 * units.deg * FWHM_TO_1_OVER_E2,
+            beam_divergence_y=0.28 * units.deg * FWHM_TO_1_OVER_E2,
+            # pulse length not known
+            wavelength=905 * units.nm,
             max_returns=2,
             detector=Detector(
                 accuracy=0.01 * units.m,
@@ -1299,18 +1399,20 @@ def livox_mid40() -> Scanner:
 
 @registered_scanner("livox_mid100")
 def livox_mid100() -> Scanner:
+    # Three Mid-40 units fanned out by +-30 deg about z (horizontal fan for a
+    # level, forward-looking mount). For ALS, use livox_mid100_als.
     channel_specs = (
         (
             "0",
             (("z", -30 * units.deg),),
-            9.05e-07 * units.m,
+            905 * units.nm,
             (0, 1, 0),
         ),
         ("1", (), 9.05e-07 * units.m, (0, 1, 0)),
         (
             "2",
             (("z", 30 * units.deg),),
-            9.05e-07 * units.m,
+            905 * units.nm,
             (0, 1, 0),
         ),
     )
@@ -1321,18 +1423,20 @@ def livox_mid100() -> Scanner:
                 id=channel_id,
                 supported_pulse_frequencies=(100000 * units.Hz,),
                 optics=RisleyOptics(
+                    # Wedge angles from Meyer et al. (in prep.): -17.9630° / +17.9630°,
+                    # i.e. PA-AP configuration (angled faces facing each other).
                     prisms=(
                         Prism(
-                            angle=0.3272160734931489 * units.rad,
-                            inclined_on_left=True,
+                            angle=17.9630 * units.deg,
+                            inclined_on_left=False,  # PA
                             refractive_index=1.51,
-                            rotation_speed=-763.8198200970015 * units.rad / units.s,
+                            rotation_speed=121.5666 * units.turn / units.s,
                         ),
                         Prism(
-                            angle=0.3135204748527494 * units.rad,
-                            inclined_on_left=True,
+                            angle=17.9630 * units.deg,
+                            inclined_on_left=True,  # AP
                             refractive_index=1.51,
-                            rotation_speed=488.4736753360625 * units.rad / units.s,
+                            rotation_speed=-77.7333 * units.turn / units.s,
                         ),
                     ),
                     air_refractive_index=1,
@@ -1341,8 +1445,9 @@ def livox_mid100() -> Scanner:
                 beam_origin_attitude=Rotation.from_axis_angles(
                     rotations=beam_origin_rotations
                 ),
-                beam_divergence=0.00089 * units.rad,
-                pulse_length=4e-09 * units.s,
+                beam_divergence_x=0.03 * units.deg * FWHM_TO_1_OVER_E2,
+                beam_divergence_y=0.28 * units.deg * FWHM_TO_1_OVER_E2,
+                # pulse length not known
                 wavelength=wavelength,
                 max_returns=2,
                 detector=Detector(
@@ -1361,33 +1466,88 @@ def livox_mid70() -> Scanner:
         device=ScanningDevice(
             pulse_amplitude=16.0 / math.exp(2),
             id="livox_mid-70",
-            supported_pulse_frequencies=(100000 * units.Hz,),
+            supported_pulse_frequencies=(100 * units.kHz,),
             optics=RisleyOptics(
                 prisms=(
                     Prism(
-                        angle=0.5183627878423158 * units.rad,
+                        angle=29.7 * units.deg,
                         inclined_on_left=False,
                         refractive_index=1.5095,
-                        rotation_speed=-488.4129378759988 * units.rad / units.s,
+                        # not confirmed
+                        rotation_speed=-77.733333333 * units.turn / units.s,
                     ),
                     Prism(
-                        angle=0.5183627878423158 * units.rad,
+                        angle=29.7 * units.deg,
                         inclined_on_left=True,
                         refractive_index=1.5095,
-                        rotation_speed=763.8258938386095 * units.rad / units.s,
+                        # not confirmed
+                        rotation_speed=121.566666666 * units.turn / units.s,
                     ),
                 ),
                 air_refractive_index=1,
                 incident_beam=(0, 1, 0),
             ),
-            beam_divergence=0.00089 * units.rad,
-            pulse_length=4e-09 * units.s,
-            wavelength=9.05e-07 * units.m,
+            beam_divergence_y=0.28 * units.deg * FWHM_TO_1_OVER_E2,
+            beam_divergence_x=0.03 * units.deg * FWHM_TO_1_OVER_E2,
+            pulse_length=4 * units.ns,
+            wavelength=905 * units.nm,
             max_returns=2,
             detector=Detector(
                 accuracy=0.02 * units.m,
                 range_min=2 * units.m,
             ),
+        )
+    )
+
+
+@registered_scanner("livox_avia_non_repetitive")
+def livox_avia_non_repetitive() -> Scanner:
+    # Six transceivers (channels) share one two-prism Risley deflector
+    channel_specs = (
+        ("0", (0, 0.99935358, -0.03595025)),
+        ("1", (0, 0.99976695, -0.02158825)),
+        ("2", (0, 0.99997410, -0.00719768)),
+        ("3", (0, 0.99997406, 0.00720281)),
+        ("4", (0, 0.99976681, 0.02159454)),
+        ("5", (0, 0.99935326, 0.03595903)),
+    )
+    return MultiScanner(
+        channels=tuple(
+            ScanningDevice(
+                pulse_amplitude=16.0 / math.exp(2),
+                id=channel_id,
+                # 240,000 Hz divided by six channels
+                supported_pulse_frequencies=(40_000 * units.Hz,),
+                optics=RisleyOptics(
+                    # Wedge angles from Meyer et al. (in prep.): PA-PA configuration.
+                    prisms=(
+                        Prism(
+                            angle=17.9727 * units.deg,
+                            inclined_on_left=False,  # PA
+                            refractive_index=1.7549,
+                            rotation_speed=131.5497 * units.turn / units.s,
+                        ),
+                        Prism(
+                            angle=19.1007 * units.deg,
+                            inclined_on_left=False,  # PA
+                            refractive_index=1.7549,
+                            rotation_speed=-40.7998 * units.turn / units.s,
+                        ),
+                    ),
+                    air_refractive_index=1,
+                    incident_beam=incident_beam,
+                ),
+                beam_divergence_x=0.03 * units.deg * FWHM_TO_1_OVER_E2,
+                beam_divergence_y=0.28 * units.deg * FWHM_TO_1_OVER_E2,
+                # pulse_length not known
+                wavelength=905 * units.nm,
+                max_returns=3,
+                detector=Detector(
+                    accuracy=0.02 * units.m,
+                    range_min=1 * units.m,
+                ),
+            )
+            for channel_id, incident_beam in channel_specs
         )
     )
 
@@ -1399,7 +1559,7 @@ def vlp16() -> Scanner:
         (
             str(channel_id),
             (("x", angle * units.deg),),
-            9.05e-07 * units.m,
+            905 * units.nm,
             (0, 1, 0),
         )
         for channel_id, angle in enumerate(channel_angles)
@@ -1409,18 +1569,21 @@ def vlp16() -> Scanner:
             ScanningDevice(
                 pulse_amplitude=16.0 / math.exp(2),
                 id=channel_id,
+                # 300,000 pts/s divided by 16 channels
                 supported_pulse_frequencies=(18750 * units.Hz,),
                 optics=RotatingOptics(
-                    scan_angle_max=0.017453292519943295 * units.rad,
+                    scan_angle_max=1 * units.deg,
                     scan_frequency_min=0 * units.Hz,
                     scan_frequency_max=0 * units.Hz,
-                    scan_angle_effective_max=0.017453292519943295 * units.rad,
+                    scan_angle_effective_max=1 * units.deg,
                 ),
                 beam_origin_attitude=Rotation.from_axis_angles(
                     rotations=beam_origin_rotations
                 ),
-                beam_divergence=0.0007 * units.rad,
-                pulse_length=5e-09 * units.s,
+                # datasheet values, assumed to be defined as full angles at FWHM
+                beam_divergence_x=3.0 * units.mrad * FWHM_TO_1_OVER_E2,
+                beam_divergence_y=1.5 * units.mrad * FWHM_TO_1_OVER_E2,
+                # pulse length not known
                 wavelength=wavelength,
                 max_returns=2,
                 detector=Detector(
@@ -1430,7 +1593,7 @@ def vlp16() -> Scanner:
                 ),
                 head=ScannerHead(
                     rotation_axis=(0, 0, 1),
-                    rotation_speed_max=125.66370614359172 * units.rad / units.s,
+                    rotation_speed_max=20 * units.turn / units.s,
                 ),
             )
             for channel_id, beam_origin_rotations, wavelength, incident_beam in channel_specs
@@ -1510,7 +1673,7 @@ def velodyne_hdl_64e() -> Scanner:
         (
             str(channel_id),
             (("x", angle * units.deg),),
-            9.05e-07 * units.m,
+            905 * units.nm,
             (0, 1, 0),
         )
         for channel_id, angle in enumerate(channel_angles)
@@ -1522,16 +1685,16 @@ def velodyne_hdl_64e() -> Scanner:
                 id=channel_id,
                 supported_pulse_frequencies=(20833 * units.Hz,),
                 optics=RotatingOptics(
-                    scan_angle_max=0.017453292519943295 * units.rad,
+                    scan_angle_max=1 * units.deg,
                     scan_frequency_min=0 * units.Hz,
                     scan_frequency_max=0 * units.Hz,
-                    scan_angle_effective_max=0.017453292519943295 * units.rad,
+                    scan_angle_effective_max=1 * units.deg,
                 ),
                 beam_origin_attitude=Rotation.from_axis_angles(
                     rotations=beam_origin_rotations
                 ),
-                beam_divergence=0.0034 * units.rad,
-                pulse_length=5e-09 * units.s,
+                beam_divergence=2.09 * units.mrad * FWHM_TO_1_OVER_E2,
+                pulse_length=10 * units.ns,
                 wavelength=wavelength,
                 max_returns=1,
                 detector=Detector(
@@ -1541,14 +1704,14 @@ def velodyne_hdl_64e() -> Scanner:
                 ),
                 head=ScannerHead(
                     rotation_axis=(0, 0, 1),
-                    rotation_speed_max=94.2477796076938 * units.rad / units.s,
+                    rotation_speed_max=15 * units.turn / units.s,
                 ),
-                full_waveform=FullWaveformSettings(beam_sample_quality=1),
             )
             for channel_id, beam_origin_rotations, wavelength, incident_beam in channel_specs
         )
     )
 
+### "Fantasy" Scanners
 
 @registered_scanner("tractor_scanner")
 def tractor_scanner() -> Scanner:
@@ -1563,13 +1726,13 @@ def tractor_scanner() -> Scanner:
                 200000 * units.Hz,
             ),
             optics=OscillatingOptics(
-                scan_angle_max=0.5235987755982988 * units.rad,
+                scan_angle_max=30 * units.deg,
                 scan_frequency_min=100 * units.Hz,
                 scan_frequency_max=50 * units.Hz,
                 scan_product=1000000,
             ),
-            beam_divergence=0.00035 * units.rad,
-            pulse_length=4e-09 * units.s,
+            beam_divergence=0.35 * units.mrad,
+            pulse_length=4 * units.ns,
             detector=Detector(
                 accuracy=0 * units.m,
                 range_min=0 * units.m,
@@ -1584,26 +1747,26 @@ def pano_scanner() -> Scanner:
         device=ScanningDevice(
             pulse_amplitude=16.0 / math.exp(2),
             id="panoscanner",
-            supported_pulse_frequencies=(100000 * units.Hz, 300000 * units.Hz),
+            supported_pulse_frequencies=(100 * units.kHz, 300 * units.kHz),
             optics=RotatingOptics(
-                scan_angle_max=3.141592653589793 * units.rad,
+                scan_angle_max=180 * units.deg,
                 scan_frequency_min=0 * units.Hz,
                 scan_frequency_max=12000 * units.Hz,
-                scan_angle_effective_max=2.6179938779914944 * units.rad,
+                scan_angle_effective_max=150 * units.deg,
             ),
             beam_origin_position=(0, 0, 0.2),
             beam_origin_attitude=Rotation.from_axis_angles(
                 rotations=(("x", 90 * units.deg),)
             ),
-            beam_divergence=0.0003 * units.rad,
-            pulse_length=5e-09 * units.s,
+            beam_divergence=0.3 * units.mrad,
+            pulse_length=5 * units.ns,
             detector=Detector(
                 accuracy=0.005 * units.m,
                 range_min=0.01 * units.m,
             ),
             head=ScannerHead(
                 rotation_axis=(0, 0, 1),
-                rotation_speed_max=8.726646259971648 * units.rad / units.s,
+                rotation_speed_max=500 * units.deg / units.s,
             ),
         )
     )

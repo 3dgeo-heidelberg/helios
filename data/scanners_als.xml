@@ -41,15 +41,16 @@
   <!-- ##### BEGIN Optech ALTM 2033 ##### -->
   <scanner  id                  = "optech_2033"
             accuracy_m          = "0.01"
-            beamDivergence_rad  = "0.000424"
+            beamDivergence_rad  = "0.000424264069"
+            maxNOR              = "2"
             name                = "Optech ALTM 2033"
             optics              = "oscillating"
             pulseAmplitude_W    = "2.1653645317858032"
             pulseFreqs_Hz       = "33000"
             pulseLength_ns      = "8"
-            rangeMin_m          = "1"
+            rangeMin_m          = "300"
             scanAngleMax_deg    = "20"
-            scanFreqMax_Hz      = "30"
+            scanFreqMax_Hz      = "40"
             scanFreqMin_Hz      = "0"
             scanProduct         = "590"
             wavelength_nm       = "1047">
@@ -67,7 +68,7 @@
   <!-- ##### BEGIN Optech ALTM 3100 ##### -->
   <scanner  id                  = "optech_3100"
             accuracy_m          = "0.015"
-            beamDivergence_rad  = "0.000424"
+            beamDivergence_rad  = "0.000424264069"
             maxNOR              = "4"
             name                = "Optech ALTM 3100"
             optics              = "oscillating"
@@ -85,13 +86,13 @@
   <!-- ##### BEGIN Optech Galaxy ##### -->
   <scanner  id                  = "optech_galaxy"
             accuracy_m          = "0.03"
-            beamDivergence_rad  = "0.000354"
+            beamDivergence_rad  = "0.000353553391"
             maxNOR              = "8"
             name                = "Optech Galaxy"
             optics              = "oscillating"
             pulseAmplitude_W    = "2.1653645317858032"
             pulseFreqs_Hz       = "35000,550000"
-            pulseLength_ns      = "8"
+            pulseLength_ns      = "4"
             rangeMin_m          = "150"
             scanAngleMax_deg    = "30"
             scanFreqMax_Hz      = "120"
@@ -111,7 +112,7 @@
             pulseFreqs_Hz              = "50000,100000,180000,200000,240000"
             pulseLength_ns             = "4"
             rangeMin_m                 = "30"
-            scanAngleEffectiveMax_deg  = "22.5"
+            scanAngleEffectiveMax_deg  = "30"
             scanAngleMax_deg           = "45"
             scanFreqMax_Hz             = "160"
             scanFreqMin_Hz             = "10"/>
@@ -126,7 +127,7 @@
             optics                     = "rotating"
             pulseAmplitude_W           = "2.1653645317858032"
             pulseFreqs_Hz              = "100000,200000,300000,400000"
-            pulseLength_ns             = "4"
+            pulseLength_ns             = "3"
             rangeMin_m                 = "50"
             scanAngleEffectiveMax_deg  = "30"
             scanAngleMax_deg           = "45"
@@ -146,7 +147,7 @@
             optics                     = "rotating"
             pulseAmplitude_W           = "2.1653645317858032"
             pulseFreqs_Hz              = "150000,250000,350000,500000,700000,1000000"
-            pulseLength_ns             = "4"
+            pulseLength_ns             = "3"
             rangeMin_m                 = "100"
             scanAngleEffectiveMax_deg  = "30"
             scanAngleMax_deg           = "45"
@@ -195,7 +196,7 @@
             pulseAmplitude_W           = "2.1653645317858032"
             pulseFreqs_Hz              = "50000,100000,200000,400000,600000,800000,1200000"
             pulseLength_ns             = "4"
-            rangeMin_m                 = "3"
+            rangeMin_m                 = "1.5"
             scanAngleEffectiveMax_deg  = "180"
             scanAngleMax_deg           = "180"
             scanFreqMax_Hz             = "200"
@@ -232,10 +233,35 @@
   </scanner>
   <!-- ##### END RIEGL VUX-1HA22 ##### -->
 
+  <!-- ##### BEGIN RIEGL miniVUX-3UAV ##### -->
+  <!-- elliptical beam divergence: 0.5 mrad x 1.6 mrad at FWHM (datasheet), converted to the full 1/e2 angle.
+       pulseLength_ns, wavelength_nm: technical manual, Section 2.5 Laser Safety -->
+  <scanner  id                         = "riegl_minivux-3uav"
+            accuracy_m                 = "0.015"
+            beamDivergenceX_rad        = "0.0008493218"
+            beamDivergenceY_rad        = "0.00271782976"
+            name                       = "RIEGL miniVUX-3UAV"
+            optics                     = "rotating"
+            pulseAmplitude_W           = "2.1653645317858032"
+            pulseFreqs_Hz              = "100000,200000,300000"
+            pulseLength_ns             = "6"
+            rangeMin_m                 = "2"
+            scanAngleEffectiveMax_deg  = "180"
+            scanAngleMax_deg           = "180"
+            scanFreqMax_Hz             = "100"
+            scanFreqMin_Hz             = "10"
+            wavelength_nm              = "905">
+
+      <beamOrigin x="0" y="0.085" z="0.06">
+        <rot axis="x" angle_deg="90" />
+        <rot axis="z" angle_deg="90" />
+      </beamOrigin>
+    <headRotateAxis x="0" y="0" z="1"/>
+  </scanner>
+  <!-- ##### END RIEGL miniVUX-3UAV ##### -->
+
   <!-- ##### BEGIN RIEGL LMS VQ-880-G II (Green Channel)##### -->
-  <!-- Note regarding pulseLength_ns (2020-04 KA/LW):
-    the value is not taken from a datasheet or literature, as it is not known/reported,
-    but should be a suitable value regarding the vertical dead zone;
+  <!--
     Note (2020-06 HW):
     Laser has two channels (NIR, green); took specs from the NIR channel
   -->
@@ -248,7 +274,7 @@
             optics                     = "conic"
             pulseAmplitude_W           = "2.1653645317858032"
             pulseFreqs_Hz              = "200000,400000,550000,700000"
-            pulseLength_ns             = "2"
+            pulseLength_ns             = "1.5"
             rangeMin_m                 = "10"
             scanAngleEffectiveMax_deg  = "20"
             scanAngleMax_deg           = "20"
@@ -265,21 +291,19 @@
   <!-- ##### END RIEGL LMS VQ-880-G II ##### -->
 
   <!-- ##### BEGIN RIEGL LMS VQ-880-G II (Infrared Channel) ##### -->
-  <!-- Note regarding pulseLength_ns (2020-04 KA/LW):
-    the value is not taken from a datasheet or literature, as it is not known/reported,
-    but should be a suitable value regarding the vertical dead zone;
+  <!--
     Note (2025-05 HW):
     Scan pattern specified as "curved parallel lines", this is currently not supported by HELIOS
   -->
 
   <scanner  id                         = "riegl_vq-880g-infrared"
             accuracy_m                 = "0.025"
-            beamDivergence_rad         = "0.0007"
+            beamDivergence_rad         = "0.0003"
             name                       = "RIEGL VQ-880-GII (Infrared Channel)"
             optics                     = "rotating"
             pulseAmplitude_W           = "2.1653645317858032"
             pulseFreqs_Hz              = "150000,300000,600000,900000"
-            pulseLength_ns             = "2"
+            pulseLength_ns             = "3"
             rangeMin_m                 = "10"
             scanAngleEffectiveMax_deg  = "20"
             scanAngleMax_deg           = "64"
@@ -300,12 +324,12 @@
 
   <scanner  id                         = "riegl_vq-1560i"
             accuracy_m                 = "0.02"
-            beamDivergence_rad         = "0.0007"
+            beamDivergence_rad         = "0.00025"
             name                       = "RIEGL VQ-1560i (Dual-Channel)"
             optics                     = "rotating"
             pulseAmplitude_W           = "2.1653645317858032"
             pulseFreqs_Hz              = "150000,250000,350000,500000,700000,1000000,2000000"
-            pulseLength_ns             = "4"
+            pulseLength_ns             = "3"
             rangeMin_m                 = "100"
             scanAngleEffectiveMax_deg  = "30"
             scanAngleMax_deg           = "45"
@@ -314,7 +338,7 @@
 
     <FWFSettings beamSampleQuality="3"/>
     <channels>
-      <channel id="0" wavelength_nm = "532">
+      <channel id="0" wavelength_nm = "1064">
         <beamOrigin x="0" y="0.0" z="0.0">
           <rot axis="y" angle_deg="14" />
         </beamOrigin>
@@ -333,13 +357,14 @@
 
   <!-- ##### LIVOX Mid-70 -->
   <!-- elliptical beam divergence: horizontal: 0.03°, vertical: 0.28°. In radians, this is 0.00052 rad x 0.00489 rad. We assume that the divergence is provided at FWHM, which at the 1/e2 point corresponds to 0.00089 rad x 0.0083 rad (mean: 0.0046 rad).
-       We use the value for the semi-minor axis -->
+       Both axes are used (beamDivergenceX_rad, beamDivergenceY_rad). -->
   <!-- prism angles (angle1_deg, angle2_deg) estimated based on the FOV provided in the data sheet (70.4°) -->
   <scanner  id                  = "livox_mid-70"
             accuracy_m          = "0.02"
             angle1_deg          = "-29.7"
             angle2_deg          = "29.7"
-            beamDivergence_rad  = "0.00089"
+            beamDivergenceX_rad = "0.000889407709"
+            beamDivergenceY_rad = "0.00830113862"
             maxNOR              = "2"
             name                = "Livox Mid-70"
             optics              = "risley"
@@ -367,12 +392,16 @@
 
   <!-- ##### LIVOX Mid-100 -->
   <!-- elliptical beam divergence: horizontal: 0.03°, vertical: 0.28°. In radians, this is 0.00052 rad x 0.00489 rad. We assume that the divergence is provided at FWHM, which at the 1/e2 point corresponds to 0.00089 rad x 0.0083 rad (mean: 0.0046 rad).
-       We use the value for the semi-minor axis -->
+       Both axes are used (beamDivergenceX_rad, beamDivergenceY_rad). -->
+  <!-- channels fan out by +-30 deg about x (not z as in scanners_tls.xml): with an ALS mount
+       (beam pointing down), the three fields of view are spread across-track -->
+  <!-- prism wedge angles: Meyer et al. (in prep.); PA-AP configuration -->
   <scanner  id                  = "livox-mid-100"
             accuracy_m          = "0.02"
-            angle1_deg          = "18.7481"
-            angle2_deg          = "17.9634"
-            beamDivergence_rad  = "0.00089"
+            angle1_deg          = "-17.963"
+            angle2_deg          = "17.963"
+            beamDivergenceX_rad = "0.000889407709"
+            beamDivergenceY_rad = "0.00830113862"
             maxNOR              = "2"
             name                = "Livox Mid-100"
             optics              = "risley"
@@ -383,8 +412,8 @@
             refrIndex1          = "1.51"
             refrIndex2          = "1.51"
             refrIndex_air       = "1.0"
-            rotorFreq1_Hz       = "-121.5657"
-            rotorFreq2_Hz       = "77.7430"
+            rotorFreq1_Hz       = "121.5666"
+            rotorFreq2_Hz       = "-77.7333"
             wavelength_nm       = "905">
     <!-- height to beam origin is 0.0547 m, add as z offset to beam origin if needed -->
     <beamOrigin x="0" y="0" z="0"/>
@@ -416,13 +445,14 @@
 
   <!--######## BEGIN DJI Zenmuse L1 (NON-REPETITIVE) ####### -->
   <!-- This system has a Livox Avia LiDAR sensor
-       elliptical beam divergence, we use the value for the semi-minor axis -->
+       elliptical beam divergence, both axes are used (beamDivergenceX_rad, beamDivergenceY_rad) -->
+  <!-- prisms (wedge angles, refractive indices): Meyer et al. (in prep.); two prisms, PA-PA configuration -->
   <scanner  id                  = "dji-zenmuse-l1-non-repetitive"
             accuracy_m          = "0.02"
-            angle1_deg          = "30.8856"
-            angle2_deg          = "29.7735"
-            angle3_deg          = "3.1351"
-            beamDivergence_rad  = "0.00089"
+            angle1_deg          = "-17.9727"
+            angle2_deg          = "-19.1007"
+            beamDivergenceX_rad = "0.000889407709"
+            beamDivergenceY_rad = "0.00830113862"
             maxNOR              = "3"
             name                = "DJI Zenmuse L1 = Livox Avia (non-repetitive)"
             optics              = "risley"
@@ -430,13 +460,11 @@
             pulseFreqs_Hz       = "40000"
             pulseLength_ns      = "4"
             rangeMin_m          = "1"
-            refrIndex1          = "1.51"
-            refrIndex2          = "1.51"
-            refrIndex3          = "1.51"
+            refrIndex1          = "1.7549"
+            refrIndex2          = "1.7549"
             refrIndex_air       = "1.0"
-            rotorFreq1_Hz       = "-131.5463"
-            rotorFreq2_Hz       = "40.8032"
-            rotorFreq3_Hz       = "213.1611"
+            rotorFreq1_Hz       = "131.5497"
+            rotorFreq2_Hz       = "-40.7998"
             wavelength_nm       = "905">
 
     <!-- height to beam origin is 0.0324 m, add as z offset if needed -->
@@ -444,35 +472,36 @@
     <FWFSettings beamSampleQuality="3" />
         <channels>
             <channel id="0">
-                <incidentBeam x="-0.05216070" y="0.99863870" z="0" />
+                <incidentBeam x="0" y="0.99935358" z="-0.03595025" />
             </channel>
             <channel id="1">
-                <incidentBeam x="-0.03237635" y="0.99947575" z="0" />
+                <incidentBeam x="0" y="0.99976695" z="-0.02158825" />
             </channel>
             <channel id="2">
-                <incidentBeam x="-0.01079672" y="0.99994171" z="0" />
+                <incidentBeam x="0" y="0.9999741" z="-0.00719768" />
             </channel>
             <channel id="3">
-                <incidentBeam x="0.01079672" y="0.99994171" z="0" />
+                <incidentBeam x="0" y="0.99997406" z="0.00720281" />
             </channel>
             <channel id="4">
-                <incidentBeam x="0.03237635" y="0.99947575" z="0" />
+                <incidentBeam x="0" y="0.99976681" z="0.02159454" />
             </channel>
             <channel id="5">
-                <incidentBeam x="0.05300785" y="0.99859410" z="0" />
+                <incidentBeam x="0" y="0.99935326" z="0.03595903" />
             </channel>
         </channels>
   </scanner>
 
 
   <!--######## BEGIN DJI Zenmuse L2 (REPETITIVE) ####### -->
-  <!-- elliptical beam divergence: horizontal 0.2 mrad x vertical 0.6 mrad at FWHM. At the 1/e2 point, this corresponds to 0.34 mrad x 1.02 mrad (mean: 0.68 mrad). We use the value for the semi-minor axis as beam divergence.-->
+  <!-- elliptical beam divergence: horizontal 0.2 mrad x vertical 0.6 mrad at FWHM. At the 1/e2 point, this corresponds to 0.34 mrad x 1.02 mrad (mean: 0.68 mrad). Both axes are used (beamDivergenceX_rad, beamDivergenceY_rad).-->
   <scanner  id                  = "dji-zenmuse-l2-repetitive"
             accuracy_m          = "0.02"
             angle1_deg          = "-27.65251"
             angle2_deg          = "29.64349"
             angle3_deg          = "2.78088"
-            beamDivergence_rad  = "0.00034"
+            beamDivergenceX_rad = "0.00033972872"
+            beamDivergenceY_rad = "0.00101918616"
             maxNOR              = "5"
             name                = "DJI Zenmuse L2 (repetitive)"
             optics              = "risley"
@@ -516,13 +545,14 @@
   <!--######## END DJI Zenmuse L2 (REPETITIVE) ####### -->
 
   <!--######## BEGIN DJI Zenmuse L2 (NON-REPETITIVE) ####### -->
-  <!-- elliptical beam divergence: horizontal 0.2 mrad x vertical 0.6 mrad at FWHM. At the 1/e2 point, this corresponds to 0.34 mrad x 1.02 mrad (mean: 0.68 mrad). We use the value for the semi-minor axis as beam divergence.-->
+  <!-- elliptical beam divergence: horizontal 0.2 mrad x vertical 0.6 mrad at FWHM. At the 1/e2 point, this corresponds to 0.34 mrad x 1.02 mrad (mean: 0.68 mrad). Both axes are used (beamDivergenceX_rad, beamDivergenceY_rad).-->
   <scanner  id                  = "dji-zenmuse-l2-non-repetitive"
             accuracy_m          = "0.02"
             angle1_deg          = "-27.65251"
             angle2_deg          = "29.64349"
             angle3_deg          = "2.78088"
-            beamDivergence_rad  = "0.00034"
+            beamDivergenceX_rad = "0.00033972872"
+            beamDivergenceY_rad = "0.00101918616"
             maxNOR              = "5"
             name                = "DJI Zenmuse L2 (non-repetitive)"
             optics              = "risley"
