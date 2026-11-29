@@ -168,57 +168,6 @@
   <!--######## END LIVOX Mid-40 ####### -->
 
 
-  <!-- ##### LIVOX Mid-100 -->
-  <!-- elliptical beam divergence: horizontal: 0.03°, vertical: 0.28°. In radians, this is 0.00052 rad x 0.00489 rad. We assume that the divergence is provided at FWHM, which at the 1/e2 point corresponds to 0.00089 rad x 0.0083 rad (mean: 0.0046 rad).
-       Both axes are used (beamDivergenceX_rad, beamDivergenceY_rad). -->
-  <!-- prism wedge angles: Meyer et al. (in prep.); PA-AP configuration -->
-  <scanner  id                  = "livox-mid-100"
-            accuracy_m          = "0.02"
-            angle1_deg          = "-17.963"
-            angle2_deg          = "17.963"
-            beamDivergenceX_rad = "0.000889407709"
-            beamDivergenceY_rad = "0.00830113862"
-            maxNOR              = "2"
-            name                = "Livox Mid-100"
-            optics              = "risley"
-            pulseAmplitude_W    = "2.1653645317858032"
-            pulseFreqs_Hz       = "100000"
-            pulseLength_ns      = "4"
-            rangeMin_m          = "1"
-            refrIndex1          = "1.51"
-            refrIndex2          = "1.51"
-            refrIndex_air       = "1.0"
-            rotorFreq1_Hz       = "121.5666"
-            rotorFreq2_Hz       = "-77.7333"
-            wavelength_nm       = "905">
-    <!-- height to beam origin is 0.0547 m, add as z offset to beam origin if needed -->
-    <beamOrigin x="0" y="0" z="0"/>
-    <channels>
-      <channel id="0">
-        <FWFSettings beamSampleQuality="3"/>
-        <beamOrigin x="0" y="0" z="0">
-          <rot axis="z" angle_deg="-30"/> <!-- cone center looking left 30 deg -->
-        </beamOrigin>
-        <!-- scan plane is defined by the central ray -->
-      </channel>
-      <channel id="1">
-        <FWFSettings beamSampleQuality="3"/>
-        <beamOrigin x="0" y="0" z="0">
-          <!-- central cone -->
-        </beamOrigin>
-      </channel>
-      <channel id="2">
-        <FWFSettings beamSampleQuality="3"/>
-        <beamOrigin x="0" y="0" z="0">
-          <rot axis="z" angle_deg="30"/> <!-- cone center looking right 30 deg -->
-        </beamOrigin>
-      </channel>
-    </channels>
-    <FWFSettings beamSampleQuality="3"/>
-  </scanner>
-  <!--######## END LIVOX Mid-100 ####### -->
-
-
   <!--######## BEGIN LIVOX Mid-70 ####### -->
   <!-- elliptical beam divergence: horizontal: 0.03°, vertical: 0.28°. In radians, this is 0.00052 rad x 0.00489 rad. We assume that the divergence is provided at FWHM, which at the 1/e2 point corresponds to 0.00089 rad x 0.0083 rad (mean: 0.0046 rad).
        Both axes are used (beamDivergenceX_rad, beamDivergenceY_rad). -->
