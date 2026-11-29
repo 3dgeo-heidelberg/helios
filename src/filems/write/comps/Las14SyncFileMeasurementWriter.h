@@ -33,7 +33,7 @@ public:
                                                                          0,
                                                                          0),
                                           double minIntensity = 0.0,
-                                          double deltaIntensity = 1000000.0)
+                                          double deltaIntensity = 96.0)
     : LasSyncFileMeasurementWriter(
         path,
         compress,

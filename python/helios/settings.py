@@ -203,12 +203,19 @@ class OutputSettings(Model, UpdateableMixin):
     :param write_waveform: Whether to write the waveform data for the points.
     :param write_pulse: Whether to write the pulse data for the points.
     :param las_scale: The scale to use for writing LAS files. Only used if the output format is set to LAS or LAZ.
+    :param las_intensity_range_db: The (min, max) window in dB of amplitude
+        relative to the detection threshold (``received_energy_min``) that is
+        linearly mapped onto the 16 bit LAS intensity range [0, 65535]. Values
+        outside are clipped. Used for LAS, LAZ and LASPY output. The raw
+        amplitude and the amplitude in dB are additionally written as extra
+        fields.
     :type format: OutputFormat
     :type split_by_channel: bool
     :type output_dir: CreatedDirectory
     :type write_waveform: bool
     :type write_pulse: bool
     :type las_scale: Length
+    :type las_intensity_range_db: tuple[float, float]
     """
 
     format: OutputFormat = OutputFormat.NPY
@@ -217,6 +224,20 @@ class OutputSettings(Model, UpdateableMixin):
     write_waveform: bool = False
     write_pulse: bool = False
     las_scale: Length = 0.0001
+    las_intensity_range_db: tuple[
+        Annotated[float, Field(allow_inf_nan=False)],
+        Annotated[float, Field(allow_inf_nan=False)],
+    ] = (0.0, 96.0)
+
+    def _pre_set(self, field, value):
+        if field == "las_intensity_range_db":
+            min_db, max_db = value
+            if not min_db < max_db:
+                raise ValueError(
+                    "las_intensity_range_db requires min < max, got "
+                    f"({min_db}, {max_db})"
+                )
+        return super()._pre_set(field, value)
 
 
 class SampledPulse(Model):

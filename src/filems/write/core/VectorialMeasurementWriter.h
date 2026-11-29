@@ -79,8 +79,8 @@ public:
       zipOutput, // Zip flag
       lasScale,  // Scale factor
       shift,     // Offset
-      0.0,       // Min intensity
-      1000000.0  // Delta intensity
+      minIntensity,  // Min intensity
+      deltaIntensity // Delta intensity
     );
   }
 };

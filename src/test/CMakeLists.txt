@@ -17,6 +17,7 @@ target_sources(
   "GroveTest.cpp"
   "HPCTest.cpp"
   "LadLutTest.cpp"
+  "LasIntensityTest.cpp"
   "NoiseTest.cpp"
   "PlaneFitterTest.cpp"
   "PlatformPhysicsTest.cpp"

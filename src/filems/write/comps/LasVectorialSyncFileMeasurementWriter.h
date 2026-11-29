@@ -53,7 +53,7 @@ public:
     double const scaleFactor = 0.0001,
     glm::dvec3 const offset = glm::dvec3(0, 0, 0),
     double const minIntensity = 0.0,
-    double const deltaIntensity = 1000000.0,
+    double const deltaIntensity = 96.0,
     bool const createWriter = true)
     : LasSyncFileWriter<vector<Measurement> const&, glm::dvec3 const&>(
         path,
@@ -73,7 +73,8 @@ public:
            lws.ewAttrStart,
            lws.fwiAttrStart,
            lws.hoiAttrStart,
-           lws.ampAttrStart)
+           lws.ampAttrStart,
+           lws.ampDbAttrStart)
   {
     // Write strategy
     this->writeStrategy =

@@ -4,6 +4,8 @@
 #include <scanner/Measurement.h>
 
 #include <glm/glm.hpp>
+
+#include <cmath>
 #include <laswriter.hpp>
 
 namespace helios {
@@ -78,6 +80,10 @@ protected:
    * @see filems::LasWriterSpec::ampAttrStart
    */
   I32 const& ampAttrStart;
+  /**
+   * @see filems::LasWriterSpec::ampDbAttrStart
+   */
+  I32 const& ampDbAttrStart;
 
 public:
   // ***  CONSTRUCTION / DESTRUCTION  *** //
@@ -97,7 +103,8 @@ public:
                               I32 const& ewAttrStart,
                               I32 const& fwiAttrStart,
                               I32 const& hoiAttrStart,
-                              I32 const& ampAttrStart)
+                              I32 const& ampAttrStart,
+                              I32 const& ampDbAttrStart)
     : lw(lw)
     , lp(lp)
     , scaleFactorInverse(scaleFactorInverse)
@@ -109,6 +116,7 @@ public:
     , fwiAttrStart(fwiAttrStart)
     , hoiAttrStart(hoiAttrStart)
     , ampAttrStart(ampAttrStart)
+    , ampDbAttrStart(ampDbAttrStart)
   {
   }
   virtual ~LasMeasurementWriteStrategy() = default;
@@ -146,12 +154,15 @@ protected:
     lp.set_X(I32(shifted.x * scaleFactorInverse));
     lp.set_Y(I32(shifted.y * scaleFactorInverse));
     lp.set_Z(I32(shifted.z * scaleFactorInverse));
-    double intensityf = m.intensity;
-    if (intensityf < minIntensity)
+    // LAS intensity: amplitude in dB (re detection threshold), linearly
+    // mapped from [minIntensity, maxIntensity] dB onto [0, 65535]
+    double intensityf = m.amplitudeDb;
+    if (!(intensityf > minIntensity)) // Also catches NaN
       intensityf = minIntensity;
     if (intensityf > maxIntensity)
       intensityf = maxIntensity;
-    U16 intensity = U16(intensityCoefficient * (intensityf - minIntensity));
+    U16 intensity =
+      U16(std::lround(intensityCoefficient * (intensityf - minIntensity)));
     lp.set_intensity(intensity);
 
     lp.set_return_number(U8(m.returnNumber));
@@ -170,6 +181,7 @@ protected:
     I32 const hoi = m.hitObjectId.empty() ? 0 : I32(std::stoi(m.hitObjectId));
     lp.set_attribute(hoiAttrStart, hoi);
     lp.set_attribute(ampAttrStart, F64(m.intensity));
+    lp.set_attribute(ampDbAttrStart, F64(m.amplitudeDb));
   }
 };
 

@@ -574,6 +574,8 @@ FullWaveformPulseRunnable::digestFullWaveform(
     tmp.echo_width = 2.0 * echo_width / SPEEDofLIGHT_mPerNanosec;
     tmp.incidenceAngle = incidenceAngle;
     tmp.intensity = fullwave.at(i);
+    tmp.amplitudeDb = Measurement::computeAmplitudeDb(
+      tmp.intensity, scanner->getReceivedEnergyMin(devIdx));
     tmp.fullwaveIndex = pulse.getPulseNumber();
     tmp.hitObjectId = hitObject;
     tmp.returnNumber = numReturns + 1;

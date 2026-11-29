@@ -58,8 +58,8 @@ public:
         pathNonExt, "_dev" + scanner->getDeviceId(i), ext));
       scaleFactors.push_back(lasScale);
       shifts.push_back(shift);
-      minIntensities.push_back(0.0);
-      deltaIntensities.push_back(1000000.0);
+      minIntensities.push_back(minIntensity);
+      deltaIntensities.push_back(deltaIntensity);
     }
     // Build and return the multi vectorial writer
     return SyncFileMeasurementWriterFactory::makeMultiVectorialWriter(

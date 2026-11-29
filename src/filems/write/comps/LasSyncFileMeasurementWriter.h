@@ -36,7 +36,7 @@ public:
                                                                              0,
                                                                              0),
                                         double const minIntensity = 0.0,
-                                        double const deltaIntensity = 1000000.0,
+                                        double const deltaIntensity = 96.0,
                                         bool const createWriter = true)
     : LasSyncFileWriter<Measurement const&, glm::dvec3 const&>(path,
                                                                compress,
@@ -58,7 +58,8 @@ public:
                                                     lws.ewAttrStart,
                                                     lws.fwiAttrStart,
                                                     lws.hoiAttrStart,
-                                                    lws.ampAttrStart);
+                                                    lws.ampAttrStart,
+                                                    lws.ampDbAttrStart);
   }
 
   virtual ~LasSyncFileMeasurementWriter()

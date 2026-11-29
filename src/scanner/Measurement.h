@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cmath>
+#include <limits>
 #include <ostream>
 #include <string>
 
@@ -53,6 +55,20 @@ public:
    */
   double intensity = 0;
   /**
+   * @brief Point amplitude in dB relative to the detection threshold
+   *
+   * \f[
+   *  A_{dB} = 10 \log_{10} \left( \frac{I}{I_{thr}} \right)
+   * \f]
+   *
+   * \f$I\f$ is Measurement::intensity and \f$I_{thr}\f$ is the
+   * receivedEnergyMin threshold of the scanning device (same units). Detected
+   * points therefore have \f$A_{dB} \geq 0\f$. If the threshold is not
+   * positive, the reference falls back to 1 (i.e., dB re 1 nW).
+   * @see Measurement::computeAmplitudeDb
+   */
+  double amplitudeDb = std::numeric_limits<double>::quiet_NaN();
+  /**
    * @brief Echo width
    */
   double echo_width = 0;
@@ -98,6 +114,7 @@ public:
     distance = m.distance;
     incidenceAngle = m.incidenceAngle;
     intensity = m.intensity;
+    amplitudeDb = m.amplitudeDb;
     echo_width = m.echo_width;
     returnNumber = m.returnNumber;
     pulseReturnNumber = m.pulseReturnNumber;
@@ -107,6 +124,26 @@ public:
     currentLegIndex = m.currentLegIndex;
   }
   virtual ~Measurement() = default;
+
+  // ***  U T I L S  *** //
+  // ******************* //
+  /**
+   * @brief Convert an amplitude to dB relative to a reference amplitude
+   * @param amplitude The amplitude (e.g., Measurement::intensity)
+   * @param reference The reference amplitude (e.g., detection threshold).
+   *  Non-positive or non-finite references fall back to 1.
+   * @return \f$10 \log_{10}(amplitude / reference)\f$, or NaN if the
+   *  amplitude is not positive
+   */
+  static double computeAmplitudeDb(double const amplitude,
+                                   double const reference)
+  {
+    if (!(amplitude > 0.0))
+      return std::numeric_limits<double>::quiet_NaN();
+    double const ref =
+      (reference > 0.0 && std::isfinite(reference)) ? reference : 1.0;
+    return 10.0 * std::log10(amplitude / ref);
+  }
 
   // ***  O P E R A T O R S  *** //
   // *************************** //

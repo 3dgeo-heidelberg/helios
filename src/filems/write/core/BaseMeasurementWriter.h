@@ -34,6 +34,8 @@ public:
   using HeliosWriter<WriteArgs...>::isLasOutput;
   using HeliosWriter<WriteArgs...>::isLas10;
   using HeliosWriter<WriteArgs...>::getLasScale;
+  using HeliosWriter<WriteArgs...>::getLasIntensityMinDb;
+  using HeliosWriter<WriteArgs...>::getLasIntensityMaxDb;
   using HeliosWriter<WriteArgs...>::getOutputPath;
 
 protected:

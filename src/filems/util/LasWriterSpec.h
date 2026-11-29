@@ -64,13 +64,15 @@ public:
    */
   glm::dvec3 offset;
   /**
-   * @brief Minimum value for intensity. Values less than this will be
-   * clipped to minIntensity.
+   * @brief Minimum value for intensity, in dB of amplitude relative to
+   * the detection threshold (see Measurement::amplitudeDb). Values less
+   * than this will be clipped to minIntensity.
    */
   double minIntensity;
   /**
-   * @brief Maximum value for intensity. Values greater than this will be
-   * clipped to maxIntensity.
+   * @brief Maximum value for intensity, in dB of amplitude relative to
+   * the detection threshold (see Measurement::amplitudeDb). Values
+   * greater than this will be clipped to maxIntensity.
    */
   double maxIntensity;
   /**
@@ -109,6 +111,11 @@ public:
    */
   I32 ampAttrIdx;
   /**
+   * @brief Index of helios amplitude in dB attribute in LAS header
+   * definition
+   */
+  I32 ampDbAttrIdx;
+  /**
    * @brief Echo width attribute start (LAS extra bytes format)
    */
   I32 ewAttrStart;
@@ -124,6 +131,10 @@ public:
    * @brief Helios amplitude attribute start (LAS extra bytes format)
    */
   I32 ampAttrStart;
+  /**
+   * @brief Helios amplitude in dB attribute start (LAS extra bytes format)
+   */
+  I32 ampDbAttrStart;
 
   // ***  CONSTRUCTION / DESTRUCTION  *** //
   // ************************************ //
@@ -144,7 +155,7 @@ public:
                          double const scaleFactor = 0.0001,
                          glm::dvec3 const offset = glm::dvec3(0, 0, 0),
                          double const minIntensity = 0.0,
-                         double const deltaIntensity = 1000000.0)
+                         double const deltaIntensity = 96.0)
     : scaleFactor(scaleFactor)
     , offset(offset)
     , minIntensity(minIntensity)
@@ -169,10 +180,12 @@ public:
     fwiAttrIdx = lws.fwiAttrIdx;
     hoiAttrIdx = lws.hoiAttrIdx;
     ampAttrIdx = lws.ampAttrIdx;
+    ampDbAttrIdx = lws.ampDbAttrIdx;
     ewAttrStart = lws.ewAttrStart;
     fwiAttrStart = lws.fwiAttrStart;
     hoiAttrStart = lws.hoiAttrStart;
     ampAttrStart = lws.ampAttrStart;
+    ampDbAttrStart = lws.ampDbAttrStart;
   }
   virtual ~LasWriterSpec() = default;
 
@@ -249,19 +262,24 @@ public:
     fwiAttrIdx = -1;
     hoiAttrIdx = -1;
     ampAttrIdx = -1;
+    ampDbAttrIdx = -1;
     try {
       I32 ewType = 9;  // double
       I32 fwiType = 5; // int
       I32 hoiType = 5; // int
       I32 ampType = 9; // double
+      I32 ampDbType = 9; // double
       LASattribute ewAttr(ewType, "echo_width", "Helios++ echo width");
       LASattribute fwiAttr(fwiType, "fullwaveIndex", "Helios++ fullwave index");
       LASattribute hoiAttr(hoiType, "hitObjectId", "Helios++ hit object ID");
       LASattribute ampAttr(ampType, "heliosAmplitude", "Helios++ Amplitude");
+      LASattribute ampDbAttr(
+        ampDbType, "heliosAmplitude_dB", "Amplitude dB re detect thresh");
       ewAttrIdx = lwHeader.add_attribute(ewAttr);
       fwiAttrIdx = lwHeader.add_attribute(fwiAttr);
       hoiAttrIdx = lwHeader.add_attribute(hoiAttr);
       ampAttrIdx = lwHeader.add_attribute(ampAttr);
+      ampDbAttrIdx = lwHeader.add_attribute(ampDbAttr);
     } catch (std::exception& e) {
       std::stringstream ss;
       ss << "LasSyncFileWriter failed.\n\tEXCEPTION: " << e.what();
@@ -274,6 +292,7 @@ public:
     fwiAttrStart = lwHeader.get_attribute_start(fwiAttrIdx);
     hoiAttrStart = lwHeader.get_attribute_start(hoiAttrIdx);
     ampAttrStart = lwHeader.get_attribute_start(ampAttrIdx);
+    ampDbAttrStart = lwHeader.get_attribute_start(ampDbAttrIdx);
   }
 
   // ***  INIT LAS POINT  *** //
@@ -320,6 +339,7 @@ public:
     lwHeader.remove_attribute(fwiAttrIdx);
     lwHeader.remove_attribute(hoiAttrIdx);
     lwHeader.remove_attribute(ampAttrIdx);
+    lwHeader.remove_attribute(ampDbAttrIdx);
     // free(lwHeader.attributes);
     // free(lwHeader.attribute_starts);
     // free(lwHeader.attribute_sizes);

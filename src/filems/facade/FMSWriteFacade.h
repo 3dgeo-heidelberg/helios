@@ -224,6 +224,19 @@ public:
    * @see filems::MeasurementWriter::setLasScale
    */
   void setMeasurementWriterLasScale(double const lasScale);
+  /**
+   * @see filems::HeliosWriter::getLasIntensityMinDb
+   */
+  double getMeasurementWriterLasIntensityMinDb() const;
+  /**
+   * @see filems::HeliosWriter::getLasIntensityMaxDb
+   */
+  double getMeasurementWriterLasIntensityMaxDb() const;
+  /**
+   * @see filems::HeliosWriter::setLasIntensityRangeDb
+   */
+  void setMeasurementWriterLasIntensityRangeDb(double const minDb,
+                                               double const maxDb);
 
   // ***  FACADE TRAJECTORY WRITE METHODS  *** //
   // ***************************************** //

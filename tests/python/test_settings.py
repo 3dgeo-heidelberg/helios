@@ -3,6 +3,7 @@ from helios.survey import OutputFormat, Survey
 
 import copy
 from pathlib import Path
+import numpy as np
 import pytest
 
 
@@ -62,6 +63,29 @@ def test_output_settings_defaults():
     assert not settings.write_waveform
     assert not settings.write_pulse
     assert settings.las_scale == 0.0001
+    assert settings.las_intensity_range_db == (0.0, 96.0)
+
+
+def test_output_settings_las_intensity_range_db_validation():
+    settings = OutputSettings(las_intensity_range_db=(-10, 60))
+    assert settings.las_intensity_range_db == (-10.0, 60.0)
+
+    with pytest.raises(ValueError):
+        OutputSettings(las_intensity_range_db=(20.0, 20.0))
+    with pytest.raises(ValueError):
+        OutputSettings(las_intensity_range_db=(30.0, 10.0))
+    with pytest.raises(ValueError):
+        OutputSettings(las_intensity_range_db=(0.0, float("inf")))
+
+
+def test_amplitude_db_to_las_intensity():
+    from helios.survey import _amplitude_db_to_las_intensity
+
+    db = np.array([-5.0, 0.0, 24.0, 48.0, 96.0, 120.0, np.nan])
+    result = _amplitude_db_to_las_intensity(db, 0.0, 96.0)
+    assert result.dtype == np.uint16
+    # 24 dB -> 16383.75 -> 16384; 48 dB -> 32767.5 -> 32768 (half up)
+    assert result.tolist() == [0, 0, 16384, 32768, 65535, 65535, 0]
 
 
 def test_compose_output_settings():

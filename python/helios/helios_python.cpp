@@ -3238,7 +3238,17 @@ PYBIND11_MODULE(_helios, m)
     .def("get_measurement_writer_output_path",
          [](helios::filems::FMSWriteFacade& self) {
            return self.getMeasurementWriterOutputPath().string();
-         });
+         })
+    .def("get_measurement_writer_las_intensity_range_db",
+         [](helios::filems::FMSWriteFacade& self) {
+           return std::make_pair(
+             self.getMeasurementWriterLasIntensityMinDb(),
+             self.getMeasurementWriterLasIntensityMaxDb());
+         })
+    .def("set_measurement_writer_las_intensity_range_db",
+         &helios::filems::FMSWriteFacade::setMeasurementWriterLasIntensityRangeDb,
+         py::arg("min_db"),
+         py::arg("max_db"));
 
   py::class_<helios::filems::FMSFacadeFactory,
              std::shared_ptr<helios::filems::FMSFacadeFactory>>

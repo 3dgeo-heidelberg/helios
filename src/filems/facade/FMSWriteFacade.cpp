@@ -185,6 +185,34 @@ FMSWriteFacade::setMeasurementWriterLasScale(double const lasScale)
   return mw->setLasScale(lasScale);
 }
 
+double
+FMSWriteFacade::getMeasurementWriterLasIntensityMinDb() const
+{
+  validateMeasurementWriter(
+    "FMSWriteFacade::getMeasurementWriterLasIntensityMinDb",
+    "could not get MeasurementWriter LAS intensity window");
+  return mw->getLasIntensityMinDb();
+}
+
+double
+FMSWriteFacade::getMeasurementWriterLasIntensityMaxDb() const
+{
+  validateMeasurementWriter(
+    "FMSWriteFacade::getMeasurementWriterLasIntensityMaxDb",
+    "could not get MeasurementWriter LAS intensity window");
+  return mw->getLasIntensityMaxDb();
+}
+
+void
+FMSWriteFacade::setMeasurementWriterLasIntensityRangeDb(double const minDb,
+                                                        double const maxDb)
+{
+  validateMeasurementWriter(
+    "FMSWriteFacade::setMeasurementWriterLasIntensityRangeDb",
+    "could not set MeasurementWriter LAS intensity window");
+  mw->setLasIntensityRangeDb(minDb, maxDb);
+}
+
 // ***  FACADE TRAJECTORY WRITE METHODS  *** //
 // ***************************************** //
 void

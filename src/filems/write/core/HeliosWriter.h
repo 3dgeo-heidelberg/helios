@@ -5,7 +5,9 @@
 
 #include <filesystem>
 
+#include <cmath>
 #include <memory>
+#include <stdexcept>
 #include <string>
 
 namespace fs = std::filesystem;
@@ -53,6 +55,21 @@ protected:
    * @see helios::filems::HeliosWriter::lasOutput
    */
   double lasScale = 0.0001;
+  /**
+   * @brief Lower bound (dB) of the amplitude window that is linearly mapped
+   *  onto the 16 bit LAS intensity range [0, 65535]. Values below are
+   *  clipped.
+   * @see Measurement::amplitudeDb
+   */
+  double lasIntensityMinDb = 0.0;
+  /**
+   * @brief Upper bound (dB) of the amplitude window that is linearly mapped
+   *  onto the 16 bit LAS intensity range [0, 65535]. Values above are
+   *  clipped. The default of 96 dB is about the dynamic range of a 16 bit
+   *  linear quantity.
+   * @see Measurement::amplitudeDb
+   */
+  double lasIntensityMaxDb = 96.0;
 
 public:
   // ***  CONSTRUCTION / DESTRUCTION  *** //
@@ -142,6 +159,29 @@ public:
    * @see filems::HeliosWriter::lasScale
    */
   inline void setLasScale(double const lasScale) { this->lasScale = lasScale; }
+  /**
+   * @see filems::HeliosWriter::lasIntensityMinDb
+   */
+  inline double getLasIntensityMinDb() const { return lasIntensityMinDb; }
+  /**
+   * @see filems::HeliosWriter::lasIntensityMaxDb
+   */
+  inline double getLasIntensityMaxDb() const { return lasIntensityMaxDb; }
+  /**
+   * @brief Set the dB window mapped onto the LAS intensity range
+   * @throws std::invalid_argument If the bounds are not finite or
+   *  minDb >= maxDb
+   * @see filems::HeliosWriter::lasIntensityMinDb
+   * @see filems::HeliosWriter::lasIntensityMaxDb
+   */
+  inline void setLasIntensityRangeDb(double const minDb, double const maxDb)
+  {
+    if (!std::isfinite(minDb) || !std::isfinite(maxDb) || !(minDb < maxDb))
+      throw std::invalid_argument(
+        "LAS intensity dB window requires finite bounds with min < max");
+    lasIntensityMinDb = minDb;
+    lasIntensityMaxDb = maxDb;
+  }
 };
 
 #include <filems/write/core/HeliosWriter.tpp>

@@ -112,6 +112,16 @@ from pathlib import Path
     show_default=True,
     help="Specify the decimal scale factor for LAS output",
 )
+@optgroup.option(
+    "--lasIntensityRangeDb",
+    type=(click.FLOAT, click.FLOAT),
+    default=(0.0, 96.0),
+    show_default=True,
+    help=(
+        "Window (min max) in dB of amplitude relative to the detection "
+        "threshold that is mapped onto the LAS intensity range [0, 65535]"
+    ),
+)
 @optgroup.group("Execution")
 @optgroup.option(
     "--parallelization",
@@ -282,6 +292,7 @@ def cli(**kw):
     output_settings.write_waveform = kw.get("writewaveform")
     output_settings.write_pulse = kw.get("writepulse")
     output_settings.las_scale = kw.get("lasscale")
+    output_settings.las_intensity_range_db = kw.get("lasintensityrangedb")
 
     logging_service = configure_logging(
         build_logging_config(

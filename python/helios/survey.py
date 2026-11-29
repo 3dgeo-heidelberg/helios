@@ -82,6 +82,19 @@ def _start_playback_interruptible(playback, poll_interval=0.1):
         raise error[0]
 
 
+def _amplitude_db_to_las_intensity(amplitude_db, min_db, max_db):
+    """Linearly map amplitudes in dB from [min_db, max_db] onto [0, 65535].
+
+    Mirrors the C++ LAS writer: values outside the window (and NaN) are
+    clipped, and the result is rounded to the nearest integer.
+    """
+    db = np.nan_to_num(np.asarray(amplitude_db, dtype=np.float64), nan=min_db)
+    db = np.clip(db, min_db, max_db)
+    # floor(x + 0.5) rounds halves up, like std::lround for x >= 0
+    counts = np.floor((db - min_db) * (65535.0 / (max_db - min_db)) + 0.5)
+    return counts.astype(np.uint16)
+
+
 def _resolve_live_session(live):
     if live is False or live is None:
         return None
@@ -234,6 +247,9 @@ class Survey(Model, cpp_class=_helios.Survey):
                 output_settings.split_by_channel,
                 self._cpp_object,
             )
+            fms.write.set_measurement_writer_las_intensity_range_db(
+                *output_settings.las_intensity_range_db
+            )
 
         live_session = _resolve_live_session(live)
         if live_session is not None:
@@ -324,6 +340,8 @@ class Survey(Model, cpp_class=_helios.Survey):
                         laspy.ExtraBytesParams("echo_width", "f8"),
                         laspy.ExtraBytesParams("fullwaveIndex", "i4"),
                         laspy.ExtraBytesParams("hitObjectId", "i4"),
+                        laspy.ExtraBytesParams("heliosAmplitude", "f8"),
+                        laspy.ExtraBytesParams("heliosAmplitude_dB", "f8"),
                     ]
                 )
                 header.generating_software = "HELIOS++"
@@ -334,7 +352,10 @@ class Survey(Model, cpp_class=_helios.Survey):
                 las.x = measurements["position"][:, 0]
                 las.y = measurements["position"][:, 1]
                 las.z = measurements["position"][:, 2]
-                las.intensity = measurements["intensity"]
+                las.intensity = _amplitude_db_to_las_intensity(
+                    measurements["amplitude_db"],
+                    *output_settings.las_intensity_range_db,
+                )
                 las.return_number = measurements["return_number"]
                 las.number_of_returns = measurements["number_of_returns"]
                 las.gps_time = measurements["gps_time"]
@@ -342,6 +363,8 @@ class Survey(Model, cpp_class=_helios.Survey):
                 las.echo_width = measurements["echo_width"]
                 las.fullwaveIndex = measurements["fullwave_index"]
                 las.hitObjectId = measurements["hit_object_id"]
+                las.heliosAmplitude = measurements["intensity"]
+                las.heliosAmplitude_dB = measurements["amplitude_db"]
 
                 return las, trajectories
 
