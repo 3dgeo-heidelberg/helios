@@ -1220,7 +1220,7 @@ def riegl_vz_1000() -> Scanner:
             ),
             head=ScannerHead(
                 rotation_axis=(0, 0, 1),
-                rotation_speed_max=1.0471975511965976 * units.rad / units.s,
+                rotation_speed_max=60 * units.deg / units.s,
             ),
         )
     )
