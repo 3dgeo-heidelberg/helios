@@ -31,6 +31,11 @@ SCANNERS = (
     ("livox_mid70_als", "data/scanners_als.xml", "livox_mid-70"),
     ("livox_mid100_als", "data/scanners_als.xml", "livox-mid-100"),
     (
+        "dji_zenmuse_l1_non_repetitive",
+        "data/scanners_als.xml",
+        "dji-zenmuse-l1-non-repetitive",
+    ),
+    (
         "dji_zenmuse_l2_repetitive",
         "data/scanners_als.xml",
         "dji-zenmuse-l2-repetitive",

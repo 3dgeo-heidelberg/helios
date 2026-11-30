@@ -490,6 +490,16 @@ FWHM_TO_1_OVER_E2 = 2 / math.sqrt(2 * math.log(2))
 # Gaussian beam: full width at 1/e intensity × √2 = full width at 1/e²
 ONE_OVER_E_TO_1_OVER_E2 = math.sqrt(2)
 
+# UAV mount convention: copter platforms (copter_linearpath, quadcopter) flip the
+# scanner by ~180 deg about x, so UAV scanners rotate their beam origin by
+# x 90 deg, z 90 deg to point the beam down (RIEGL UAV scanners, Livox/DJI ALS variants).
+_UAV_BEAM_ORIGIN_ROTATIONS = (("x", 90 * units.deg), ("z", 90 * units.deg))
+# Livox ALS variants: the TLS device is first rolled by 90 deg about its beam axis,
+# so that multi-unit/multi-transceiver layouts end up in the ALS orientation
+# (Mid-100: units fanned across-track; Avia/L1: transceiver line along-track;
+# Mid-70: scan pattern and beam ellipse turned consistently with the others).
+_LIVOX_ALS_ROLL = (("y", 90 * units.deg),)
+
 
 def registered_scanner(name: str):
     """Register a predefined scanner factory under name."""
@@ -527,6 +537,8 @@ def scanner_from_name(scanner_name: str) -> Scanner:
 
 @registered_scanner("leica_als50")
 def leica_als50() -> Scanner:
+    # Intended platform: manned aircraft (e.g. sr22). The scanner has no beam-origin
+    # rotation; the aircraft's scanner mount points the beam down.
     return SingleScanner(
         device=ScanningDevice(
             pulse_amplitude=16.0 / math.exp(2),
@@ -550,6 +562,8 @@ def leica_als50() -> Scanner:
 
 @registered_scanner("leica_als50_ii")
 def leica_als50_ii() -> Scanner:
+    # Intended platform: manned aircraft (e.g. sr22). The scanner has no beam-origin
+    # rotation; the aircraft's scanner mount points the beam down.
     return SingleScanner(
         device=ScanningDevice(
             pulse_amplitude=16.0 / math.exp(2),
@@ -579,6 +593,8 @@ def leica_als50_ii() -> Scanner:
 
 @registered_scanner("optech_2033")
 def optech_2033() -> Scanner:
+    # Intended platform: manned aircraft (e.g. sr22). The scanner has no beam-origin
+    # rotation; the aircraft's scanner mount points the beam down.
     return SingleScanner(
         device=ScanningDevice(
             pulse_amplitude=16.0 / math.exp(2),
@@ -605,6 +621,8 @@ def optech_2033() -> Scanner:
 
 @registered_scanner("optech_3100")
 def optech_3100() -> Scanner:
+    # Intended platform: manned aircraft (e.g. sr22). The scanner has no beam-origin
+    # rotation; the aircraft's scanner mount points the beam down.
     return SingleScanner(
         device=ScanningDevice(
             pulse_amplitude=16.0 / math.exp(2),
@@ -637,6 +655,8 @@ def optech_3100() -> Scanner:
 
 @registered_scanner("optech_galaxy")
 def optech_galaxy() -> Scanner:
+    # Intended platform: manned aircraft (e.g. sr22). The scanner has no beam-origin
+    # rotation; the aircraft's scanner mount points the beam down.
     return SingleScanner(
         device=ScanningDevice(
             pulse_amplitude=16.0 / math.exp(2),
@@ -662,6 +682,8 @@ def optech_galaxy() -> Scanner:
 
 @registered_scanner("riegl_lms_q560")
 def riegl_lms_q560() -> Scanner:
+    # Intended platform: manned aircraft (e.g. sr22). The scanner has no beam-origin
+    # rotation; the aircraft's scanner mount points the beam down.
     return SingleScanner(
         device=ScanningDevice(
             pulse_amplitude=16.0 / math.exp(2),
@@ -691,6 +713,8 @@ def riegl_lms_q560() -> Scanner:
 
 @registered_scanner("riegl_lms_q780")
 def riegl_lms_q780() -> Scanner:
+    # Intended platform: manned aircraft (e.g. sr22). The scanner has no beam-origin
+    # rotation; the aircraft's scanner mount points the beam down.
     return SingleScanner(
         device=ScanningDevice(
             pulse_amplitude=16.0 / math.exp(2),
@@ -720,6 +744,8 @@ def riegl_lms_q780() -> Scanner:
 
 @registered_scanner("riegl_vq_780i")
 def riegl_vq_780i() -> Scanner:
+    # Intended platform: manned aircraft (e.g. sr22). The scanner has no beam-origin
+    # rotation; the aircraft's scanner mount points the beam down.
     return SingleScanner(
         device=ScanningDevice(
             pulse_amplitude=16.0 / math.exp(2),
@@ -751,6 +777,8 @@ def riegl_vq_780i() -> Scanner:
 
 @registered_scanner("riegl_vux_1uav")
 def riegl_vux_1uav() -> Scanner:
+    # Intended platform: UAV/copter (e.g. copter_linearpath, quadcopter); the beam
+    # origin is rotated (x 90 deg, z 90 deg) to point down on a copter mount.
     return SingleScanner(
         device=ScanningDevice(
             pulse_amplitude=16.0 / math.exp(2),
@@ -771,7 +799,7 @@ def riegl_vux_1uav() -> Scanner:
             ),
             beam_origin_position=(0, 0.085, 0.06),
             beam_origin_attitude=Rotation.from_axis_angles(
-                rotations=(("x", 90 * units.deg), ("z", 90 * units.deg))
+                rotations=_UAV_BEAM_ORIGIN_ROTATIONS
             ),
             beam_divergence=0.5 * units.mrad,
             # pulse length not known
@@ -785,6 +813,8 @@ def riegl_vux_1uav() -> Scanner:
 
 @registered_scanner("riegl_vux_1uav22")
 def riegl_vux_1uav22() -> Scanner:
+    # Intended platform: UAV/copter (e.g. copter_linearpath, quadcopter); the beam
+    # origin is rotated (x 90 deg, z 90 deg) to point down on a copter mount.
     return SingleScanner(
         device=ScanningDevice(
             pulse_amplitude=16.0 / math.exp(2),
@@ -806,7 +836,7 @@ def riegl_vux_1uav22() -> Scanner:
             ),
             beam_origin_position=(0, 0.085, 0.06),
             beam_origin_attitude=Rotation.from_axis_angles(
-                rotations=(("x", 90 * units.deg), ("z", 90 * units.deg))
+                rotations=_UAV_BEAM_ORIGIN_ROTATIONS
             ),
             beam_divergence=0.5 * units.mrad,
             # pulse length not known
@@ -821,6 +851,10 @@ def riegl_vux_1uav22() -> Scanner:
 
 @registered_scanner("riegl_vux_1ha22")
 def riegl_vux_1ha22() -> Scanner:
+    # Intended platform: vehicle (e.g. vmq-1ha-car-0, RIEGL VMQ-1HA mobile mapping).
+    # Mountable in any orientation (datasheet: land vehicles, tunnel measuring devices,
+    # watercraft); the beam origin follows the UAV convention, so it also points down
+    # on copter mounts (copter_linearpath, quadcopter).
     return SingleScanner(
         device=ScanningDevice(
             pulse_amplitude=16.0 / math.exp(2),
@@ -841,7 +875,7 @@ def riegl_vux_1ha22() -> Scanner:
             ),
             beam_origin_position=(0, 0.015, 0),
             beam_origin_attitude=Rotation.from_axis_angles(
-                rotations=(("x", 90 * units.deg), ("z", 90 * units.deg))
+                rotations=_UAV_BEAM_ORIGIN_ROTATIONS
             ),
             beam_divergence=0.5 * units.mrad,
             # pulse length not known
@@ -855,6 +889,8 @@ def riegl_vux_1ha22() -> Scanner:
 
 @registered_scanner("riegl_minivux_3uav")
 def riegl_minivux_3uav() -> Scanner:
+    # Intended platform: UAV/copter (e.g. copter_linearpath, quadcopter); the beam
+    # origin is rotated (x 90 deg, z 90 deg) to point down on a copter mount.
     return SingleScanner(
         device=ScanningDevice(
             pulse_amplitude=16.0 / math.exp(2),
@@ -872,11 +908,12 @@ def riegl_minivux_3uav() -> Scanner:
             ),
             beam_origin_position=(0, 0.085, 0.06),
             beam_origin_attitude=Rotation.from_axis_angles(
-                rotations=(("x", 90 * units.deg), ("z", 90 * units.deg))
+                rotations=_UAV_BEAM_ORIGIN_ROTATIONS
             ),
             # Datasheet: 0.5 × 1.6 mrad, FWHM (50 % peak intensity)
             beam_divergence_x=0.5 * units.mrad * FWHM_TO_1_OVER_E2,
             beam_divergence_y=1.6 * units.mrad * FWHM_TO_1_OVER_E2,
+            # 13.5 mm @ exit aperture (based on RIEGL Laser Classification)
             pulse_length=6 * units.ns,  # technical manual, Section 2.5 Laser Safety
             wavelength=905 * units.nm,  # technical manual, Section 2.5 Laser Safety
             detector=Detector(
@@ -894,6 +931,8 @@ def riegl_minivux_3uav() -> Scanner:
 
 @registered_scanner("riegl_vq_880gii_green")
 def riegl_vq_880gii_green() -> Scanner:
+    # Intended platform: manned aircraft (e.g. sr22). The scanner has no beam-origin
+    # rotation; the aircraft's scanner mount points the beam down.
     return SingleScanner(
         device=ScanningDevice(
             pulse_amplitude=16.0 / math.exp(2),
@@ -924,6 +963,8 @@ def riegl_vq_880gii_green() -> Scanner:
 
 @registered_scanner("riegl_vq_880gii_infrared")
 def riegl_vq_880gii_infrared() -> Scanner:
+    # Intended platform: manned aircraft (e.g. sr22). The scanner has no beam-origin
+    # rotation; the aircraft's scanner mount points the beam down.
     # Scan pattern is specified as "curved parallel lines", which HELIOS does not
     # support; approximated with rotating optics (2025-05 HW).
     return SingleScanner(
@@ -956,6 +997,8 @@ def riegl_vq_880gii_infrared() -> Scanner:
 
 @registered_scanner("riegl_vq_1560i")
 def riegl_vq_1560i() -> Scanner:
+    # Intended platform: manned aircraft (e.g. sr22). The scanner has no beam-origin
+    # rotation; the aircraft's scanner mount points the beam down.
     channel_specs = (
         (
             "0",
@@ -1008,116 +1051,29 @@ def riegl_vq_1560i() -> Scanner:
 
 @registered_scanner("livox_mid70_als")
 def livox_mid70_als() -> Scanner:
-    return SingleScanner(
-        device=ScanningDevice(
-            pulse_amplitude=16.0 / math.exp(2),
-            id="livox_mid-70",
-            supported_pulse_frequencies=(100000 * units.Hz,),
-            optics=RisleyOptics(
-                prisms=(
-                    Prism(
-                        angle=29.7 * units.deg,
-                        inclined_on_left=False,
-                        refractive_index=1.5095,
-                        rotation_speed=-77.733333333 * units.turn / units.s,
-                    ),
-                    Prism(
-                        angle=29.7 * units.deg,
-                        inclined_on_left=True,
-                        refractive_index=1.5095,
-                        rotation_speed=121.566666666 * units.turn / units.s,
-                    ),
-                ),
-                air_refractive_index=1,
-                incident_beam=(0, 1, 0),
-            ),
-            beam_origin_attitude=Rotation.from_axis_angles(
-                rotations=(("x", 90 * units.deg), ("z", 90 * units.deg))
-            ),
-            beam_divergence_x=0.03 * units.deg * FWHM_TO_1_OVER_E2,
-            beam_divergence_y=0.28 * units.deg * FWHM_TO_1_OVER_E2,
-            pulse_length=4e-09 * units.s,
-            wavelength=9.05e-07 * units.m,
-            max_returns=2,
-            detector=Detector(
-                accuracy=0.02 * units.m,
-                range_min=2 * units.m,
-            ),
-            head=ScannerHead(
-                rotation_axis=(1, 0, 0),
-                rotation_speed_max=0 * units.rad / units.s,
-            ),
-        )
+    # Intended platform: UAV/copter (e.g. copter_linearpath). The livox_mid70 device
+    # rolled by 90 deg about its beam axis, like the other Livox ALS variants.
+    return _livox_mid70(
+        beam_origin_rotations=_LIVOX_ALS_ROLL + _UAV_BEAM_ORIGIN_ROTATIONS,
+        head_rotation_axis=(1, 0, 0),
     )
 
 
 @registered_scanner("livox_mid100_als")
 def livox_mid100_als() -> Scanner:
-    # Same as livox_mid100, but the three Mid-40 units fan out by +-30 deg about x
-    # instead of z: with an ALS scanner mount (beam pointing down, e.g. sr22),
-    # this spreads the three fields of view across-track.
-    channel_specs = (
-        (
-            "0",
-            (("x", -30 * units.deg),),
-            905 * units.nm,
-            (0, 1, 0),
-        ),
-        ("1", (), 9.05e-07 * units.m, (0, 1, 0)),
-        (
-            "2",
-            (("x", 30 * units.deg),),
-            905 * units.nm,
-            (0, 1, 0),
-        ),
-    )
-    return MultiScanner(
-        channels=tuple(
-            ScanningDevice(
-                pulse_amplitude=16.0 / math.exp(2),
-                id=channel_id,
-                supported_pulse_frequencies=(100000 * units.Hz,),
-                optics=RisleyOptics(
-                    # Wedge angles from Meyer et al. (in prep.): -17.9630° / +17.9630°,
-                    # i.e. PA-AP configuration (angled faces facing each other).
-                    prisms=(
-                        Prism(
-                            angle=17.9630 * units.deg,
-                            inclined_on_left=False,  # PA
-                            refractive_index=1.51,
-                            rotation_speed=121.5666 * units.turn / units.s,
-                        ),
-                        Prism(
-                            angle=17.9630 * units.deg,
-                            inclined_on_left=True,  # AP
-                            refractive_index=1.51,
-                            rotation_speed=-77.7333 * units.turn / units.s,
-                        ),
-                    ),
-                    air_refractive_index=1,
-                    incident_beam=incident_beam,
-                ),
-                beam_origin_attitude=Rotation.from_axis_angles(
-                    rotations=beam_origin_rotations
-                ),
-                beam_divergence_x=0.03 * units.deg * FWHM_TO_1_OVER_E2,
-                beam_divergence_y=0.28 * units.deg * FWHM_TO_1_OVER_E2,
-                pulse_length=4e-09 * units.s,
-                wavelength=wavelength,
-                max_returns=2,
-                detector=Detector(
-                    accuracy=0.02 * units.m,
-                    range_min=1 * units.m,
-                ),
-            )
-            for channel_id, beam_origin_rotations, wavelength, incident_beam in channel_specs
-        )
+    # Intended platform: UAV/copter (e.g. copter_linearpath). The livox_mid100 device
+    # rolled by 90 deg about its beam axis: the three units fan out across-track.
+    return _livox_mid100(
+        mount_rotations=_LIVOX_ALS_ROLL + _UAV_BEAM_ORIGIN_ROTATIONS
     )
 
 
 @registered_scanner("dji_zenmuse_l2_repetitive")
 def dji_zenmuse_l2_repetitive() -> Scanner:
+    # Intended platform: UAV/copter (e.g. copter_linearpath). The transceiver
+    # line runs along-track, the wide field of view across-track.
     channel_specs = (
+        # estimates; not confirmed
         ("0", 905 * units.nm, (-0.02687759, 0.99963873, 0)),
         ("1", 905 * units.nm, (-0.01613028, 0.9998699, 0)),
         ("2", 905 * units.nm, (-0.00537738, 0.99998554, 0)),
@@ -1133,6 +1089,7 @@ def dji_zenmuse_l2_repetitive() -> Scanner:
                 # 240,000 kHz divided by 6 channels
                 supported_pulse_frequencies=(40000 * units.Hz,),
                 optics=RisleyOptics(
+                    # estimates; not confirmed
                     prisms=(
                         Prism(
                             angle=27.65251 * units.deg,
@@ -1156,9 +1113,12 @@ def dji_zenmuse_l2_repetitive() -> Scanner:
                     air_refractive_index=1,
                     incident_beam=incident_beam,
                 ),
+                beam_origin_attitude=Rotation.from_axis_angles(
+                    rotations=_UAV_BEAM_ORIGIN_ROTATIONS
+                ),
                 beam_divergence_x=0.2 * units.mrad * FWHM_TO_1_OVER_E2,
                 beam_divergence_y=0.6 * units.mrad * FWHM_TO_1_OVER_E2,
-                pulse_length=4e-09 * units.s,
+                # pulse length not known
                 wavelength=wavelength,
                 max_returns=5,
                 detector=Detector(
@@ -1173,7 +1133,10 @@ def dji_zenmuse_l2_repetitive() -> Scanner:
 
 @registered_scanner("dji_zenmuse_l2_non_repetitive")
 def dji_zenmuse_l2_non_repetitive() -> Scanner:
+    # Intended platform: UAV/copter (e.g. copter_linearpath). The transceiver
+    # line runs along-track, the wide field of view across-track.
     channel_specs = (
+        # estimates; not confirmed
         ("0", 9.05e-07 * units.m, (-0.02687759, 0.99963873, 0)),
         ("1", 9.05e-07 * units.m, (-0.01613028, 0.9998699, 0)),
         ("2", 9.05e-07 * units.m, (-0.00537738, 0.99998554, 0)),
@@ -1189,6 +1152,7 @@ def dji_zenmuse_l2_non_repetitive() -> Scanner:
                 # 240,000 Hz divided by six channels
                 supported_pulse_frequencies=(40000 * units.Hz,),
                 optics=RisleyOptics(
+                    # estimates; not confirmed
                     prisms=(
                         Prism(
                             angle=27.65251 * units.deg,
@@ -1212,6 +1176,9 @@ def dji_zenmuse_l2_non_repetitive() -> Scanner:
                     air_refractive_index=1,
                     incident_beam=incident_beam,
                 ),
+                beam_origin_attitude=Rotation.from_axis_angles(
+                    rotations=_UAV_BEAM_ORIGIN_ROTATIONS
+                ),
                 beam_divergence_x=0.2 * units.mrad * FWHM_TO_1_OVER_E2,
                 beam_divergence_y=0.6 * units.mrad * FWHM_TO_1_OVER_E2,
                 # pulse length not known
@@ -1229,6 +1196,7 @@ def dji_zenmuse_l2_non_repetitive() -> Scanner:
 
 @registered_scanner("riegl_vz_400")
 def riegl_vz_400() -> Scanner:
+    # Intended platform: tripod (static TLS); also used on the tractor platform.
     return SingleScanner(
         device=ScanningDevice(
             # max average output: 9.0 mW
@@ -1259,6 +1227,7 @@ def riegl_vz_400() -> Scanner:
 
 @registered_scanner("riegl_vz_1000")
 def riegl_vz_1000() -> Scanner:
+    # Intended platform: tripod (static TLS).
     return SingleScanner(
         device=ScanningDevice(
             pulse_amplitude=16.0 / math.exp(2),
@@ -1276,8 +1245,7 @@ def riegl_vz_1000() -> Scanner:
                 scan_angle_effective_max=50 * units.deg,
             ),
             beam_divergence=0.3 * units.mrad,
-            pulse_length=3
-            * units.ns,  # not known, estimated to be the same as for riegl vz-400
+            pulse_length=3 * units.ns,  # not known, estimated to be the same as for riegl vz-400
             detector=Detector(
                 accuracy=0.008 * units.m,
                 range_min=2.5 * units.m,
@@ -1292,9 +1260,9 @@ def riegl_vz_1000() -> Scanner:
 
 @registered_scanner("riegl_vz_2000i")
 def riegl_vz_2000i() -> Scanner:
+    # Intended platform: tripod (static TLS).
     return SingleScanner(
         device=ScanningDevice(
-            # max average output: 9.0 mW
             pulse_amplitude=16.0 / math.exp(2),
             id="riegl_vz2000i",
             supported_pulse_frequencies=(
@@ -1312,6 +1280,7 @@ def riegl_vz_2000i() -> Scanner:
             ),
             beam_origin_position=(0, 0, 0.2),
             beam_divergence=0.27 * units.mrad,
+            # 9mm @ exit aperture (based on RIEGL Laser Classification)
             pulse_length=3 * units.ns,
             detector=Detector(
                 accuracy=0.005 * units.m,
@@ -1328,6 +1297,7 @@ def riegl_vz_2000i() -> Scanner:
 
 @registered_scanner("riegl_vz_600i")
 def riegl_vz_600i() -> Scanner:
+    # Intended platform: tripod (static TLS).
     return SingleScanner(
         device=ScanningDevice(
             pulse_amplitude=16.0 / math.exp(2),
@@ -1345,16 +1315,17 @@ def riegl_vz_600i() -> Scanner:
                 scan_angle_effective_max=52.5 * units.deg,
             ),
             beam_origin_position=(0, 0, 0.2),
+            # 7mm @ exit aperture (based on RIEGL Laser Classification)
             beam_divergence=0.35 * units.mrad,
-            # TODO: Check in the technical manual!
-            pulse_length=5e-09 * units.s,
+            pulse_length=3 * units.ns,
+            wavelength=1550 * units.nm,
             detector=Detector(
                 accuracy=0.005 * units.m,
                 range_min=0.5 * units.m,
             ),
             head=ScannerHead(
                 rotation_axis=(0, 0, 1),
-                rotation_speed_max=6.283185307179586 * units.rad / units.s,
+                rotation_speed_max=360 * units.deg / units.s,
             ),
         )
     )
@@ -1362,6 +1333,7 @@ def riegl_vz_600i() -> Scanner:
 
 @registered_scanner("riegl_vq_450")
 def riegl_vq_450() -> Scanner:
+    # Intended platform: vehicle (vmx-450-car-left/right, RIEGL VMX-450 mobile mapping).
     return SingleScanner(
         device=ScanningDevice(
             pulse_amplitude=16.0 / math.exp(2),
@@ -1380,6 +1352,8 @@ def riegl_vq_450() -> Scanner:
                 scan_angle_effective_max=180 * units.deg,
             ),
             beam_origin_position=(0, 0.14, 0.126),
+            # Orients the 360 deg scan plane together with the VMX-450 car mounts
+            # (vmx-450-car-left/right); not the UAV mount convention.
             beam_origin_attitude=Rotation.from_axis_angles(
                 rotations=(("x", 90 * units.deg), ("z", 90 * units.deg))
             ),
@@ -1396,6 +1370,7 @@ def riegl_vq_450() -> Scanner:
 
 @registered_scanner("livox_mid40")
 def livox_mid40() -> Scanner:
+    # Intended platform: tripod or ground vehicle, level and forward-looking.
     return SingleScanner(
         device=ScanningDevice(
             pulse_amplitude=16.0 / math.exp(2),
@@ -1434,24 +1409,13 @@ def livox_mid40() -> Scanner:
     )
 
 
-@registered_scanner("livox_mid100")
-def livox_mid100() -> Scanner:
-    # Three Mid-40 units fanned out by +-30 deg about z (horizontal fan for a
-    # level, forward-looking mount). For ALS, use livox_mid100_als.
+def _livox_mid100(mount_rotations: tuple) -> Scanner:
+    # Three Mid-40 units fanned out by +-30 deg about z (horizontal fan for a level,
+    # forward-looking mount). mount_rotations are applied after the fan rotation.
     channel_specs = (
-        (
-            "0",
-            (("z", -30 * units.deg),),
-            905 * units.nm,
-            (0, 1, 0),
-        ),
-        ("1", (), 9.05e-07 * units.m, (0, 1, 0)),
-        (
-            "2",
-            (("z", 30 * units.deg),),
-            905 * units.nm,
-            (0, 1, 0),
-        ),
+        ("0", (("z", -30 * units.deg),)),
+        ("1", ()),
+        ("2", (("z", 30 * units.deg),)),
     )
     return MultiScanner(
         channels=tuple(
@@ -1477,55 +1441,63 @@ def livox_mid100() -> Scanner:
                         ),
                     ),
                     air_refractive_index=1,
-                    incident_beam=incident_beam,
+                    incident_beam=(0, 1, 0),
                 ),
                 beam_origin_attitude=Rotation.from_axis_angles(
-                    rotations=beam_origin_rotations
+                    rotations=fan_rotations + mount_rotations
                 ),
                 beam_divergence_x=0.03 * units.deg * FWHM_TO_1_OVER_E2,
                 beam_divergence_y=0.28 * units.deg * FWHM_TO_1_OVER_E2,
                 # pulse length not known
-                wavelength=wavelength,
+                wavelength=905 * units.nm,
                 max_returns=2,
                 detector=Detector(
                     accuracy=0.02 * units.m,
                     range_min=1 * units.m,
                 ),
             )
-            for channel_id, beam_origin_rotations, wavelength, incident_beam in channel_specs
+            for channel_id, fan_rotations in channel_specs
         )
     )
 
 
-@registered_scanner("livox_mid70")
-def livox_mid70() -> Scanner:
+@registered_scanner("livox_mid100")
+def livox_mid100() -> Scanner:
+    # Intended platform: tripod or ground vehicle, level and forward-looking.
+    # For UAV/copter use livox_mid100_als.
+    return _livox_mid100(mount_rotations=())
+
+
+def _livox_mid70(beam_origin_rotations: tuple, head_rotation_axis) -> Scanner:
     return SingleScanner(
         device=ScanningDevice(
             pulse_amplitude=16.0 / math.exp(2),
             id="livox_mid-70",
             supported_pulse_frequencies=(100 * units.kHz,),
             optics=RisleyOptics(
+                # estimates; not confirmed
                 prisms=(
                     Prism(
                         angle=29.7 * units.deg,
                         inclined_on_left=False,
                         refractive_index=1.5095,
-                        # not confirmed
                         rotation_speed=-77.733333333 * units.turn / units.s,
                     ),
                     Prism(
                         angle=29.7 * units.deg,
                         inclined_on_left=True,
                         refractive_index=1.5095,
-                        # not confirmed
                         rotation_speed=121.566666666 * units.turn / units.s,
                     ),
                 ),
                 air_refractive_index=1,
                 incident_beam=(0, 1, 0),
             ),
-            beam_divergence_y=0.28 * units.deg * FWHM_TO_1_OVER_E2,
+            beam_origin_attitude=Rotation.from_axis_angles(
+                rotations=beam_origin_rotations
+            ),
             beam_divergence_x=0.03 * units.deg * FWHM_TO_1_OVER_E2,
+            beam_divergence_y=0.28 * units.deg * FWHM_TO_1_OVER_E2,
             pulse_length=4 * units.ns,
             wavelength=905 * units.nm,
             max_returns=2,
@@ -1533,12 +1505,22 @@ def livox_mid70() -> Scanner:
                 accuracy=0.02 * units.m,
                 range_min=2 * units.m,
             ),
+            head=ScannerHead(
+                rotation_axis=head_rotation_axis,
+                rotation_speed_max=0 * units.rad / units.s,
+            ),
         )
     )
 
 
-@registered_scanner("livox_avia_non_repetitive")
-def livox_avia_non_repetitive() -> Scanner:
+@registered_scanner("livox_mid70")
+def livox_mid70() -> Scanner:
+    # Intended platform: tripod or ground vehicle, level and forward-looking.
+    # For UAV/copter use livox_mid70_als.
+    return _livox_mid70(beam_origin_rotations=(), head_rotation_axis=(0, 0, 1))
+
+
+def _livox_avia_non_repetitive(mount_rotations: tuple) -> Scanner:
     # Six transceivers (channels) share one two-prism Risley deflector
     channel_specs = (
         ("0", (0, 0.99935358, -0.03595025)),
@@ -1574,6 +1556,9 @@ def livox_avia_non_repetitive() -> Scanner:
                     air_refractive_index=1,
                     incident_beam=incident_beam,
                 ),
+                beam_origin_attitude=Rotation.from_axis_angles(
+                    rotations=mount_rotations
+                ),
                 beam_divergence_x=0.03 * units.deg * FWHM_TO_1_OVER_E2,
                 beam_divergence_y=0.28 * units.deg * FWHM_TO_1_OVER_E2,
                 # pulse_length not known
@@ -1589,8 +1574,26 @@ def livox_avia_non_repetitive() -> Scanner:
     )
 
 
+@registered_scanner("livox_avia_non_repetitive")
+def livox_avia_non_repetitive() -> Scanner:
+    # Intended platform: tripod or ground vehicle, level and forward-looking
+    # (transceivers stacked vertically). For UAV/copter use the DJI Zenmuse L1.
+    return _livox_avia_non_repetitive(mount_rotations=())
+
+
+@registered_scanner("dji_zenmuse_l1_non_repetitive")
+def dji_zenmuse_l1_non_repetitive() -> Scanner:
+    # Intended platform: UAV/copter (e.g. copter_linearpath). The DJI Zenmuse L1
+    # carries a Livox Avia, rolled by 90 deg about its beam axis: the transceiver
+    # line runs along-track and the wide field of view across-track.
+    return _livox_avia_non_repetitive(
+        mount_rotations=_LIVOX_ALS_ROLL + _UAV_BEAM_ORIGIN_ROTATIONS
+    )
+
+
 @registered_scanner("vlp16")
 def vlp16() -> Scanner:
+    # Intended platform: ground vehicle (e.g. vehicle_linearpath) or tripod, level mount.
     channel_angles = (-15, 1, -13, 3, -11, 5, -9, 7, -7, 9, -5, 11, -3, 13, -1, 15)
     channel_specs = tuple(
         (
@@ -1640,6 +1643,7 @@ def vlp16() -> Scanner:
 
 @registered_scanner("velodyne_hdl_64e")
 def velodyne_hdl_64e() -> Scanner:
+    # Intended platform: ground vehicle (e.g. vehicle_linearpath), level mount.
     channel_angles = (
         -24.8,
         -24.375,
@@ -1749,11 +1753,12 @@ def velodyne_hdl_64e() -> Scanner:
     )
 
 
-### "Fantasy" Scanners
+### "Fantasy" Scanners ###
 
 
 @registered_scanner("tractor_scanner")
 def tractor_scanner() -> Scanner:
+    # Intended platform: tractor.
     return SingleScanner(
         device=ScanningDevice(
             pulse_amplitude=16.0 / math.exp(2),
@@ -1782,6 +1787,7 @@ def tractor_scanner() -> Scanner:
 
 @registered_scanner("pano_scanner")
 def pano_scanner() -> Scanner:
+    # Intended platform: tripod (static TLS).
     return SingleScanner(
         device=ScanningDevice(
             pulse_amplitude=16.0 / math.exp(2),
