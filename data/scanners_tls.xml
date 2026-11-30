@@ -21,7 +21,6 @@
             scanFreqMin_Hz             = "3"
             wavelength_nm              = "1550">
 
-    <FWFSettings beamSampleQuality="3"/>
     <beamOrigin x="0" y="0" z="0.2">
       <rot axis="y" angle_deg="0" />
       <rot axis="z" angle_deg="0" />
@@ -49,7 +48,6 @@
             scanFreqMax_Hz             = "120"
             scanFreqMin_Hz             = "3">
 
-    <FWFSettings beamSampleQuality="3"/>
   </scanner>
   <!-- ##### END RIEGL VZ-1000 ##### -->
 
@@ -71,7 +69,6 @@
 	          scanFreqMin_Hz             = "3"
 	          wavelength_nm              = "1550">
         
-      <FWFSettings beamSampleQuality="3"/>	
         <beamOrigin x="0" y="0" z="0.2">
           <rot axis="y" angle_deg="0" />
           <rot axis="z" angle_deg="0" />
@@ -91,14 +88,14 @@
             optics                     = "rotating"
             pulseAmplitude_W           = "2.1653645317858032"
             pulseFreqs_Hz              = "140000,600000,1200000,2200000"
-            pulseLength_ns             = "5"
+            pulseLength_ns             = "3"
             rangeMin_m                 = "0.5"
             scanAngleEffectiveMax_deg  = "52.5"
             scanAngleMax_deg           = "52.5"
             scanFreqMax_Hz             = "420"
-            scanFreqMin_Hz             = "4">
+            scanFreqMin_Hz             = "4"
+            wavelength_nm              = "1550">
       
-      <FWFSettings beamSampleQuality="3"/>    
       <beamOrigin x="0" y="0" z="0.2">
           <rot axis="y" angle_deg="0" />
           <rot axis="z" angle_deg="0" />
@@ -124,7 +121,6 @@
             scanFreqMax_Hz             = "200"
             scanFreqMin_Hz             = "10">
 
-		<FWFSettings beamSampleQuality="3"/>
 		<beamOrigin x="0" y="0.14" z="0.126">
 			<rot axis="x" angle_deg="90" />
 			<rot axis="z" angle_deg="90" />
@@ -160,7 +156,6 @@
             rotorFreq2_Hz       = "-77.7333"
             wavelength_nm       = "905">
 
-    <FWFSettings beamSampleQuality="3" />
     <!-- height to beam origin is 0.0547 m, add as z offset if needed -->
     <beamOrigin x="0" y="0" z="0.0"/>
   </scanner>
@@ -192,7 +187,6 @@
             rotorFreq2_Hz       = "121.566666666"
             wavelength_nm       = "905">
 
-    <FWFSettings beamSampleQuality="3"/>
     <!-- height to beam origin is 0.0324 m, add as z offset if needed -->
     <beamOrigin x="0" y="0" z="0.0"/>
   </scanner>
@@ -228,26 +222,22 @@
     <beamOrigin x="0" y="0" z="0.0"/>
     <channels>
       <channel id="0">
-        <FWFSettings beamSampleQuality="3"/>
         <beamOrigin x="0" y="0" z="0">
           <rot axis="z" angle_deg="-30"/> <!-- cone center looking left 30 deg -->
         </beamOrigin>
         <!-- scan plane is defined by the central ray -->
       </channel>
       <channel id="1">
-        <FWFSettings beamSampleQuality="3"/>
         <beamOrigin x="0" y="0" z="0">
           <!-- central cone -->
         </beamOrigin>
       </channel>
       <channel id="2">
-        <FWFSettings beamSampleQuality="3"/>
         <beamOrigin x="0" y="0" z="0">
           <rot axis="z" angle_deg="30"/> <!-- cone center looking right 30 deg -->
         </beamOrigin>
       </channel>
     </channels>
-    <FWFSettings beamSampleQuality="3"/>
   </scanner>
   <!--######## END LIVOX Mid-100 ####### -->
 
@@ -278,7 +268,6 @@
 
     <!-- height to beam origin is 0.0324 m, add as z offset if needed -->
     <beamOrigin x="0" y="0" z="0.0"/>
-    <FWFSettings beamSampleQuality="3" />
         <channels>
             <channel id="0">
                 <incidentBeam x="0" y="0.99935358" z="-0.03595025" />
@@ -327,7 +316,6 @@
             wavelength_nm              = "905">
 
     <headRotateAxis x="0" y="0" z="1"/>
-    <FWFSettings beamSampleQuality="3"/>  <!-- set to one for fast simulations -->
     <channels>
       <channel id="0">
         <beamOrigin x="0" y="0" z="0">
@@ -437,7 +425,6 @@
             scanFreqMin_Hz             = "0"
             wavelength_nm              = "905">  <!-- up to 15 Hz = 15 rotations per second -->
 
-    <FWFSettings beamSampleQuality="3"/>  <!-- set to one for fast simulations -->
     <channels>
       <channel id="0">
         <beamOrigin x="0" y="0" z="0">
@@ -786,7 +773,6 @@
             scanFreqMax_Hz             = "50"
             scanFreqMin_Hz             = "100">
 
-    <FWFSettings beamSampleQuality="3"/>
   </scanner>
   <!-- ##### END Tractor scanner ##### -->
 
@@ -806,7 +792,6 @@
             scanFreqMax_Hz             = "12000"
             scanFreqMin_Hz             = "0">
 
-    <FWFSettings beamSampleQuality="3"/>
     <beamOrigin x="0" y="0" z="0.2">
       <rot axis="y" angle_deg="0" />
       <rot axis="z" angle_deg="0" />

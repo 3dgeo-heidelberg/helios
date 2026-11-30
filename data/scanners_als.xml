@@ -336,7 +336,6 @@
             scanFreqMax_Hz             = "600"
             scanFreqMin_Hz             = "40">
 
-    <FWFSettings beamSampleQuality="3"/>
     <channels>
       <channel id="0" wavelength_nm = "1064">
         <beamOrigin x="0" y="0.0" z="0.0">
@@ -359,6 +358,9 @@
   <!-- elliptical beam divergence: horizontal: 0.03°, vertical: 0.28°. In radians, this is 0.00052 rad x 0.00489 rad. We assume that the divergence is provided at FWHM, which at the 1/e2 point corresponds to 0.00089 rad x 0.0083 rad (mean: 0.0046 rad).
        Both axes are used (beamDivergenceX_rad, beamDivergenceY_rad). -->
   <!-- prism angles (angle1_deg, angle2_deg) estimated based on the FOV provided in the data sheet (70.4°) -->
+  <!-- Intended platform: UAV/copter (e.g. copter_linearpath). Same as livox_mid-70 in scanners_tls.xml,
+       rolled by 90 deg about the beam axis (y) and then rotated x 90, z 90 deg (UAV convention),
+       like the other Livox ALS variants. -->
   <scanner  id                  = "livox_mid-70"
             accuracy_m          = "0.02"
             angle1_deg          = "-29.7"
@@ -379,9 +381,9 @@
             rotorFreq2_Hz       = "121.566666666"
             wavelength_nm       = "905">
 
-    <FWFSettings beamSampleQuality="3"/>
     <!-- height to beam origin is 0.0324 m, add as z offset if needed -->
     <beamOrigin x="0" y="0" z="0">
+      <rot axis="y" angle_deg="90" />
       <rot axis="x" angle_deg="90" />
       <rot axis="z" angle_deg="90" />
     </beamOrigin>
@@ -393,8 +395,9 @@
   <!-- ##### LIVOX Mid-100 -->
   <!-- elliptical beam divergence: horizontal: 0.03°, vertical: 0.28°. In radians, this is 0.00052 rad x 0.00489 rad. We assume that the divergence is provided at FWHM, which at the 1/e2 point corresponds to 0.00089 rad x 0.0083 rad (mean: 0.0046 rad).
        Both axes are used (beamDivergenceX_rad, beamDivergenceY_rad). -->
-  <!-- channels fan out by +-30 deg about x (not z as in scanners_tls.xml): with an ALS mount
-       (beam pointing down), the three fields of view are spread across-track -->
+  <!-- Intended platform: UAV/copter (e.g. copter_linearpath). Same as livox_mid-100 in
+       scanners_tls.xml (units fanned by +-30 deg about z), rolled by 90 deg about the beam axis (y)
+       and then rotated x 90, z 90 deg (UAV convention): the three units fan out across-track. -->
   <!-- prism wedge angles: Meyer et al. (in prep.); PA-AP configuration -->
   <scanner  id                  = "livox-mid-100"
             accuracy_m          = "0.02"
@@ -419,32 +422,40 @@
     <beamOrigin x="0" y="0" z="0"/>
     <channels>
       <channel id="0">
-        <FWFSettings beamSampleQuality="3"/>
         <beamOrigin x="0" y="0" z="0">
-          <rot axis="x" angle_deg="-30"/> <!-- cone center looking left 30 deg -->
+          <rot axis="z" angle_deg="-30" /> <!-- unit fan, as in scanners_tls.xml -->
+          <rot axis="y" angle_deg="90" />
+          <rot axis="x" angle_deg="90" />
+          <rot axis="z" angle_deg="90" />
         </beamOrigin>
         <!-- scan plane is defined by the central ray -->
       </channel>
       <channel id="1">
-        <FWFSettings beamSampleQuality="3"/>
         <beamOrigin x="0" y="0" z="0">
           <!-- central cone -->
+          <rot axis="y" angle_deg="90" />
+          <rot axis="x" angle_deg="90" />
+          <rot axis="z" angle_deg="90" />
         </beamOrigin>
       </channel>
       <channel id="2">
-        <FWFSettings beamSampleQuality="3"/>
         <beamOrigin x="0" y="0" z="0">
-          <rot axis="x" angle_deg="30"/> <!-- cone center looking right 30 deg -->
+          <rot axis="z" angle_deg="30" /> <!-- unit fan, as in scanners_tls.xml -->
+          <rot axis="y" angle_deg="90" />
+          <rot axis="x" angle_deg="90" />
+          <rot axis="z" angle_deg="90" />
         </beamOrigin>
       </channel>
     </channels>
-    <FWFSettings beamSampleQuality="3"/>
   </scanner>
   <!--######## END LIVOX Mid-100 ####### -->
 
 
   <!--######## BEGIN DJI Zenmuse L1 (NON-REPETITIVE) ####### -->
-  <!-- This system has a Livox Avia LiDAR sensor
+  <!-- Intended platform: UAV/copter (e.g. copter_linearpath).
+       This system has a Livox Avia LiDAR sensor: livox-avia-non-repetitive (scanners_tls.xml), rolled
+       by 90 deg about the beam axis (y) and then rotated x 90, z 90 deg (UAV convention): the
+       transceiver line runs along-track and the wide field of view across-track.
        elliptical beam divergence, both axes are used (beamDivergenceX_rad, beamDivergenceY_rad) -->
   <!-- prisms (wedge angles, refractive indices): Meyer et al. (in prep.); two prisms, PA-PA configuration -->
   <scanner  id                  = "dji-zenmuse-l1-non-repetitive"
@@ -468,8 +479,11 @@
             wavelength_nm       = "905">
 
     <!-- height to beam origin is 0.0324 m, add as z offset if needed -->
-    <beamOrigin x="0" y="0" z="0.0"/>
-    <FWFSettings beamSampleQuality="3" />
+    <beamOrigin x="0" y="0" z="0.0">
+      <rot axis="y" angle_deg="90" />
+      <rot axis="x" angle_deg="90" />
+      <rot axis="z" angle_deg="90" />
+    </beamOrigin>
         <channels>
             <channel id="0">
                 <incidentBeam x="0" y="0.99935358" z="-0.03595025" />
@@ -491,9 +505,11 @@
             </channel>
         </channels>
   </scanner>
-
+  <!--######## END DJI Zenmuse L1 (NON-REPETITIVE) ####### -->
 
   <!--######## BEGIN DJI Zenmuse L2 (REPETITIVE) ####### -->
+  <!-- Intended platform: UAV/copter (e.g. copter_linearpath). Beam origin rotated x 90, z 90 deg
+       (UAV convention): the transceiver line runs along-track, the wide field of view across-track. -->
   <!-- elliptical beam divergence: horizontal 0.2 mrad x vertical 0.6 mrad at FWHM. At the 1/e2 point, this corresponds to 0.34 mrad x 1.02 mrad (mean: 0.68 mrad). Both axes are used (beamDivergenceX_rad, beamDivergenceY_rad).-->
   <scanner  id                  = "dji-zenmuse-l2-repetitive"
             accuracy_m          = "0.02"
@@ -518,7 +534,10 @@
             rotorFreq3_Hz       = "-150"
             wavelength_nm       = "905">
 
-    <FWFSettings beamSampleQuality="3"/>
+    <beamOrigin x="0" y="0" z="0">
+      <rot axis="x" angle_deg="90" />
+      <rot axis="z" angle_deg="90" />
+    </beamOrigin>
 
         <channels>
             <channel id="0">
@@ -545,6 +564,8 @@
   <!--######## END DJI Zenmuse L2 (REPETITIVE) ####### -->
 
   <!--######## BEGIN DJI Zenmuse L2 (NON-REPETITIVE) ####### -->
+  <!-- Intended platform: UAV/copter (e.g. copter_linearpath). Beam origin rotated x 90, z 90 deg
+       (UAV convention): the transceiver line runs along-track, the wide field of view across-track. -->
   <!-- elliptical beam divergence: horizontal 0.2 mrad x vertical 0.6 mrad at FWHM. At the 1/e2 point, this corresponds to 0.34 mrad x 1.02 mrad (mean: 0.68 mrad). Both axes are used (beamDivergenceX_rad, beamDivergenceY_rad).-->
   <scanner  id                  = "dji-zenmuse-l2-non-repetitive"
             accuracy_m          = "0.02"
@@ -569,7 +590,10 @@
             rotorFreq3_Hz       = "10.52833"
             wavelength_nm       = "905">
 
-    <FWFSettings beamSampleQuality="3"/>
+    <beamOrigin x="0" y="0" z="0">
+      <rot axis="x" angle_deg="90" />
+      <rot axis="z" angle_deg="90" />
+    </beamOrigin>
 
         <channels>
             <channel id="0">
