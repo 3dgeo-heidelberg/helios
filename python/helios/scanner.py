@@ -1197,7 +1197,6 @@ def riegl_vz_400() -> Scanner:
     # Intended platform: tripod (static TLS); also used on the tractor platform.
     return SingleScanner(
         device=ScanningDevice(
-            # max average output: 9.0 mW
             pulse_amplitude=16.0 / math.exp(2),
             id="riegl_vz400",
             supported_pulse_frequencies=(100 * units.kHz, 300 * units.kHz),
