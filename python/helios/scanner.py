@@ -1031,9 +1031,7 @@ def livox_mid70_als() -> Scanner:
 def livox_mid100_als() -> Scanner:
     # Intended platform: UAV/copter (e.g. copter_linearpath). The livox_mid100 device
     # rolled by 90 deg about its beam axis: the three units fan out across-track.
-    return _livox_mid100(
-        mount_rotations=_LIVOX_ALS_ROLL + _UAV_BEAM_ORIGIN_ROTATIONS
-    )
+    return _livox_mid100(mount_rotations=_LIVOX_ALS_ROLL + _UAV_BEAM_ORIGIN_ROTATIONS)
 
 
 @registered_scanner("dji_zenmuse_l2_repetitive")
@@ -1213,7 +1211,8 @@ def riegl_vz_1000() -> Scanner:
                 scan_angle_effective_max=50 * units.deg,
             ),
             beam_divergence=0.3 * units.mrad,
-            pulse_length=3 * units.ns,  # not known, estimated to be the same as for riegl vz-400
+            pulse_length=3
+            * units.ns,  # not known, estimated to be the same as for riegl vz-400
             detector=Detector(
                 accuracy=0.008 * units.m,
                 range_min=2.5 * units.m,
