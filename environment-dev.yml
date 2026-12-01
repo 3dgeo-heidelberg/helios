@@ -50,3 +50,4 @@ dependencies:
   - catch2
   - benchmark
   - vedo
+  - k3d

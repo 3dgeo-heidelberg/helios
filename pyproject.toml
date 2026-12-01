@@ -35,6 +35,7 @@ dependencies = [
     "xmlschema",
     "vedo",
     "trame<3",
+    "k3d",
 ]
 maintainers = [
     { name = "HELIOS++ dev team", email = "helios@uni-heidelberg.de" },

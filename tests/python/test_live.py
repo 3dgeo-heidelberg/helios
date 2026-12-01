@@ -753,3 +753,56 @@ def test_part_color_default_to_gray():
     assert color1 != color2
     assert color1 == "gray"
     assert color2 == "lightgray"
+
+
+def test_live_viewer_rejects_unknown_backend(monkeypatch):
+    live_module, _, _ = _import_modules_with_fake_vedo(monkeypatch)
+
+    with pytest.raises(ValueError, match="backend must be"):
+        live_module.LiveViewer(backend="bad")
+
+
+@pytest.mark.parametrize(
+    "backend, in_jupyter, expected",
+    [
+        ("auto", True, True),
+        ("auto", False, False),
+        ("notebook", False, True),
+        ("window", True, False),
+    ],
+)
+def test_live_viewer_backend_resolution(monkeypatch, backend, in_jupyter, expected):
+    live_module, _, _ = _import_modules_with_fake_vedo(monkeypatch)
+    monkeypatch.setattr(live_module, "_is_in_jupyter", lambda: in_jupyter)
+
+    viewer = live_module.LiveViewer(backend=backend)
+
+    assert viewer._use_notebook() is expected
+
+
+def test_viewer_setup_notebook_uses_offscreen_plotter(monkeypatch):
+    live_module, _, fake_plotter = _import_modules_with_fake_vedo(monkeypatch)
+
+    viewer = live_module.LiveViewer(backend="notebook", notebook_size=(320, 240))
+    viewer.scene = SimpleNamespace(scene_parts=[])
+    viewer._notebook = True
+
+    viewer._viewer_setup()
+
+    assert fake_plotter.kwargs["offscreen"] is True
+    assert fake_plotter.kwargs["size"] == (320, 240)
+
+
+def test_render_once_notebook_pushes_frame(monkeypatch):
+    live_module, _, fake_plotter = _import_modules_with_fake_vedo(monkeypatch)
+
+    viewer = live_module.LiveViewer(backend="notebook")
+    viewer.plotter = fake_plotter
+    viewer._notebook = True
+    pushed = []
+    monkeypatch.setattr(viewer, "_push_notebook_frame", lambda: pushed.append(1))
+
+    assert viewer._render_once() is True
+    assert fake_plotter.render_calls == 1
+    assert pushed == [1]
+    assert fake_plotter.interactor.process_events_calls == 0

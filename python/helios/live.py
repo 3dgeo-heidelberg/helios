@@ -95,6 +95,9 @@ class LiveViewer:
         frame_hz: float = 30.0,
         window_title: str = "Helios Live",
         timeout: float = 5.0,
+        backend: Literal["auto", "window", "notebook"] = "auto",
+        notebook_size: tuple[int, int] = (900, 600),
+        notebook_frame_hz: float = 5.0,
     ):
         if Plotter is None:
             raise ImportError(
@@ -111,6 +114,13 @@ class LiveViewer:
         self.timeout = float(timeout)
         if self.timeout <= 0:
             raise ValueError("Timeout must be positive")
+        if backend not in ("auto", "window", "notebook"):
+            raise ValueError("backend must be 'auto', 'window' or 'notebook'")
+        self.backend = backend
+        self.notebook_size = (int(notebook_size[0]), int(notebook_size[1]))
+        self.notebook_frame_interval_s = 1.0 / float(notebook_frame_hz)
+        self._notebook = False
+        self._display_handle: Any = None
 
         self.scene: Optional[StaticScene] = None
         self.producer = LiveProducer(period=self.period)
@@ -146,6 +156,14 @@ class LiveViewer:
         self._stop_event.clear()
         self._ready_event.clear()
         self._error = None
+        self._notebook = self._use_notebook()
+        if self._notebook:
+            # Must be created in the cell's thread so updates land in its output
+            from IPython.display import display, HTML
+
+            self._display_handle = display(
+                HTML("<i>Starting Helios live view...</i>"), display_id=True
+            )
         self._ensure_scene_actors()
         self._start_viewer_thread()
         self._viewer_started = True
@@ -167,6 +185,13 @@ class LiveViewer:
 
     def close_producer_input(self) -> None:
         self.producer.close()
+        if self._notebook and self._viewer_thread is not None:
+            self._viewer_thread.join(timeout=self.timeout)
+
+    def _use_notebook(self) -> bool:
+        if self.backend == "auto":
+            return _is_in_jupyter()
+        return self.backend == "notebook"
 
     def _start_viewer_thread(self) -> None:
         self._viewer_thread = threading.Thread(
@@ -204,17 +229,33 @@ class LiveViewer:
             self._viewer_setup()
             self._ready_event.set()
 
+            frame_interval_s = (
+                self.notebook_frame_interval_s
+                if self._notebook
+                else self.frame_interval_s
+            )
             last_render = time.perf_counter()
+            is_modified = False
             while not self._stop_event.is_set():
                 if self._window_is_closed():
                     break
+                if self._notebook and self.producer.closed.is_set():
+                    break
 
-                processed = self._consume_pending()
+                is_modified |= self._consume_pending() > 0
                 now = time.perf_counter()
 
-                if processed > 0 or (now - last_render) >= self.frame_interval_s:
+                if self._notebook:
+                    if is_modified and (now - last_render) >= frame_interval_s:
+                        self._render_once()
+                        last_render = now
+                        is_modified = False
+                    else:
+                        self.producer.wait_for_data(timeout=0.02)
+                elif is_modified or (now - last_render) >= frame_interval_s:
                     self._render_once()
                     last_render = now
+                    is_modified = False
                 else:
                     self.producer.wait_for_data(timeout=0.005)
 
@@ -239,18 +280,21 @@ class LiveViewer:
             raise RuntimeError("Scene is not initialized")
         vedo.settings.default_backend = "vtk"
 
-        if _is_in_jupyter() and hasattr(vedo, "embedWindow"):
-            try:
-                vedo.embedWindow("ipyvtk")
-            except Exception:
-                pass
-
-        self.plotter = Plotter(
-            title=self.window_title,
-            axes=1,
-            interactive=False,
-            offscreen=False,
-        )
+        if self._notebook:
+            self.plotter = Plotter(
+                title=self.window_title,
+                axes=1,
+                interactive=False,
+                offscreen=True,
+                size=self.notebook_size,
+            )
+        else:
+            self.plotter = Plotter(
+                title=self.window_title,
+                axes=1,
+                interactive=False,
+                offscreen=False,
+            )
 
         if self._scene_actors:
             self.plotter.show(*self._scene_actors, resetcam=True, interactive=False)
@@ -312,8 +356,29 @@ class LiveViewer:
         if self.plotter is None:
             return False
         self.plotter.render()
-        self._process_events()
+        if self._notebook:
+            self._push_notebook_frame()
+        else:
+            self._process_events()
         return True
+
+    def _push_notebook_frame(self) -> None:
+        if self.plotter is None or self._display_handle is None:
+            return
+        from IPython.display import Image
+        from vtkmodules.vtkIOImage import vtkPNGWriter
+        from vtkmodules.vtkRenderingCore import vtkWindowToImageFilter
+
+        w2if = vtkWindowToImageFilter()
+        w2if.SetInput(self.plotter.window)
+        w2if.ReadFrontBufferOff()
+        w2if.Update()
+        writer = vtkPNGWriter()
+        writer.WriteToMemoryOn()
+        writer.SetInputConnection(w2if.GetOutputPort())
+        writer.Write()
+        png = bytes(memoryview(writer.GetResult()))
+        self._display_handle.update(Image(data=png, format="png"))
 
     def _process_events(self) -> None:
         if self.plotter is None:
