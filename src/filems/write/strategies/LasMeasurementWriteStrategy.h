@@ -5,6 +5,8 @@
 
 #include <glm/glm.hpp>
 #include <laswriter.hpp>
+#include <logger_core.hpp>
+#include <sstream>
 
 namespace helios {
 namespace filems {
@@ -24,9 +26,9 @@ public:
   // ***  CONSTANTS  *** //
   // ******************* //
   /**
-   * @brief Classification mask constant for LAS format
+   * @brief Classification value for unrepresentable points in LAS format
    */
-  static const U8 CLASSIFICATION_MASK = 31;
+  static constexpr U8 UNREPRESENTABLE_CLASSIFICATION = 1;
 
 protected:
   // ***  ATTRIBUTES  *** //

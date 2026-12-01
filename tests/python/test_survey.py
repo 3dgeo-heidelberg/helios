@@ -456,6 +456,37 @@ def test_survey_run_laspy_output(survey):
     assert traj.shape == (101,)
 
 
+@pytest.mark.parametrize(
+    "output_format, classification, las_classification",
+    [
+        (OutputFormat.LAS, 40, 40),
+        (OutputFormat.LAS, 300, 1),
+        (OutputFormat.LASPY, 40, 40),
+        (OutputFormat.LASPY, 300, 1),
+    ],
+)
+def test_survey_run_las_classification_range(
+    survey, tmp_path, output_format, classification, las_classification
+):
+    survey.scene.scene_parts[0].materials["Material"].classification = classification
+
+    if output_format == OutputFormat.LASPY:
+        las, _ = survey.run(format=output_format)
+    else:
+        path = survey.run(output_dir=tmp_path, format=output_format)
+        las = laspy.read(next(path.rglob("*.las")))
+
+    assert np.all(las.classification == las_classification)
+
+
+def test_survey_run_npy_keeps_full_classification(survey):
+    survey.scene.scene_parts[0].materials["Material"].classification = 300
+
+    points, _ = survey.run(format=OutputFormat.NPY)
+    assert np.all(points["classification"] == 300)
+
+
+
 def test_set_gpstime(survey):
     survey.gps_time = datetime.now(timezone.utc)
     # This timestamp is at the gps week start.
