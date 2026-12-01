@@ -1509,13 +1509,13 @@ def _livox_avia_non_repetitive(mount_rotations: tuple) -> Scanner:
                         Prism(
                             angle=17.9727 * units.deg,
                             inclined_on_left=False,  # PA
-                            refractive_index=1.7549,
+                            refractive_index=1.7594,
                             rotation_speed=131.5497 * units.turn / units.s,
                         ),
                         Prism(
                             angle=19.1007 * units.deg,
                             inclined_on_left=False,  # PA
-                            refractive_index=1.7549,
+                            refractive_index=1.7594,
                             rotation_speed=-40.7998 * units.turn / units.s,
                         ),
                     ),
