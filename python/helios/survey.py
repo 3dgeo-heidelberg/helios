@@ -326,8 +326,6 @@ class Survey(Model, cpp_class=_helios.Survey):
                         "outside 0-255, which does not fit the LAS classification "
                         "field. They are written with classification 1."
                     )
-                    classification[not_in_range] = 1
-                    measurements["classification"] = classification
 
                 header = laspy.LasHeader(version="1.4", point_format=6)
                 header.add_extra_dims(
