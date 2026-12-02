@@ -1,6 +1,8 @@
 #include <VoxelFileParser.h>
 
 #include <cmath>
+#include <memory>
+#include <sstream>
 
 char const VoxelFileParser::BLANK_CHARACTERS[] = { ' ', '\t', '\r', '\n' };
 
@@ -76,7 +78,7 @@ VoxelFileParser::bruteParseDetailed(std::string const& path,
                    splitZFound);
 
   // Parse voxels
-  std::vector<DetailedVoxel*> voxels(0);
+  std::vector<std::unique_ptr<DetailedVoxel>> parsed;
   double voxelHalfSize = voxelSize / 2.0;
   const char* sep = separator.c_str();
   char format1[4096];
@@ -113,29 +115,33 @@ VoxelFileParser::bruteParseDetailed(std::string const& path,
            "%lf");
   char format3[4096];
   snprintf(format3, sizeof(format3), "%s%s", "%lf", sep);
-  DetailedVoxel* dv;
   for (std::string line : lines) {
-    dv = parseDetailedVoxelLine(line,
-                                separator,
-                                exactFormat,
-                                discardNullPad,
-                                format1,
-                                format2,
-                                format3,
-                                minCornerX,
-                                minCornerY,
-                                minCornerZ,
-                                maxCornerX,
-                                maxCornerY,
-                                maxCornerZ,
-                                voxelSize,
-                                voxelHalfSize,
-                                maxPad);
-    if (dv != nullptr)
-      voxels.push_back(dv);
+    std::unique_ptr<DetailedVoxel> dv(parseDetailedVoxelLine(line,
+                                                             path,
+                                                             separator,
+                                                             exactFormat,
+                                                             discardNullPad,
+                                                             format1,
+                                                             format2,
+                                                             format3,
+                                                             minCornerX,
+                                                             minCornerY,
+                                                             minCornerZ,
+                                                             maxCornerX,
+                                                             maxCornerY,
+                                                             maxCornerZ,
+                                                             voxelSize,
+                                                             voxelHalfSize,
+                                                             maxPad));
+    if (dv)
+      parsed.push_back(std::move(dv));
   }
 
-  // Return loaded voxels
+  // Transfer ownership only after the whole file has been parsed.
+  std::vector<DetailedVoxel*> voxels;
+  voxels.reserve(parsed.size());
+  for (auto& voxel : parsed)
+    voxels.push_back(voxel.release());
   return voxels;
 }
 // ***  PARSING FUNCTIONS  *** //
@@ -507,6 +513,7 @@ VoxelFileParser::validateDetailed(bool minCornerXFound,
 
 DetailedVoxel*
 VoxelFileParser::parseDetailedVoxelLine(std::string& line,
+                                        std::string const& path,
                                         std::string const separator,
                                         bool const exactFormat,
                                         bool const discardNullPad,
@@ -565,6 +572,14 @@ VoxelFileParser::parseDetailedVoxelLine(std::string& line,
   // Discard when PadBVTotal is 0 or NaN, if requested (transmittive mode)
   if (discardNullPad && (pad == 0 || std::isnan(pad)))
     return nullptr;
+  if (discardNullPad && (pad < 0 || std::isinf(pad))) {
+    std::ostringstream message;
+    message
+      << path << ": voxel (" << i << ", " << j << ", " << k
+      << ") has invalid PadBVTotal " << pad
+      << "; transmittive plant area density must be finite and nonnegative";
+    throw HeliosException(message.str());
+  }
   values.push_back(pad);
   values.push_back(angMean);
   values.push_back(bsEnter);

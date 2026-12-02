@@ -136,14 +136,15 @@ loadTransmittiveVoxels(std::string const& path,
 }
 
 /**
- * Copy of the test voxel file with "#lad_type:Planophile" replaced, removed
+ * Copy of the test voxel file with a text substitution, removed
  * on destruction (also when an assertion fails)
  */
 struct TempVoxFile
 {
   std::filesystem::path path;
 
-  explicit TempVoxFile(std::string const& ladTypeReplacement)
+  explicit TempVoxFile(std::string const& replacement,
+                       std::string const& key = "#lad_type:Planophile")
   {
     auto const nonce =
       std::chrono::steady_clock::now().time_since_epoch().count();
@@ -151,12 +152,11 @@ struct TempVoxFile
            ("helios_vox_test_" + std::to_string(nonce) + ".vox");
     std::ifstream ifs(testVoxFile);
     std::ofstream ofs(path);
-    std::string const key = "#lad_type:Planophile";
     std::string line;
     while (std::getline(ifs, line)) {
       std::size_t const pos = line.find(key);
       if (pos != std::string::npos)
-        line.replace(pos, key.size(), ladTypeReplacement);
+        line.replace(pos, key.size(), replacement);
       ofs << line << "\n";
     }
   }
@@ -190,6 +190,17 @@ checkExtinction(ScenePart const& sp, double gDown, double gHorizontal)
 }
 
 } // namespace
+
+TEST_CASE("Detailed voxels: transmittive loading rejects invalid plant area "
+          "density")
+{
+  for (std::string const pad : { "-0.5", "inf", "-inf" }) {
+    CAPTURE(pad);
+    TempVoxFile const vox("0 0 1 " + pad, "0 0 1 0.575");
+    REQUIRE_THROWS_AS(loadTransmittiveVoxels(vox.path.string()),
+                      HeliosException);
+  }
+}
 
 TEST_CASE(
   "Detailed voxels: extinction coefficient from leaf angle distribution")
