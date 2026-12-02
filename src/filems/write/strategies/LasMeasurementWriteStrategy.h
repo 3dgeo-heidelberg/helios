@@ -81,6 +81,8 @@ protected:
    */
   I32 const& ampAttrStart;
 
+  bool isWarnRaised = false;
+
 public:
   // ***  CONSTRUCTION / DESTRUCTION  *** //
   // ************************************ //
@@ -162,7 +164,7 @@ protected:
     lp.set_number_of_returns(U8(m.pulseReturnNumber));
     lp.set_extended_number_of_returns(U8(m.pulseReturnNumber));
 
-    lp.set_classification(U8(m.classification) & CLASSIFICATION_MASK);
+    setClassification(m.classification);
 
     lp.set_gps_time(F64((m.gpsTime) / 1000000000.0));
 
@@ -172,6 +174,25 @@ protected:
     I32 const hoi = m.hitObjectId.empty() ? 0 : I32(std::stoi(m.hitObjectId));
     lp.set_attribute(hoiAttrStart, hoi);
     lp.set_attribute(ampAttrStart, F64(m.intensity));
+  }
+
+  void setClassification(int const classification)
+  {
+    bool isValidClassification =
+      classification >= 0 && classification <= lp.classification_max();
+    if (!isValidClassification && !isWarnRaised) {
+      isWarnRaised = true;
+      std::stringstream ss;
+      ss << "Classification " << classification
+         << " does not fit LAS classification field 0-255."
+         << " Such points are written with classification "
+         << int(UNREPRESENTABLE_CLASSIFICATION)
+         << ". XYZ and in-memory outputs keep the original value.";
+      LOG_WARN(ss.str());
+    }
+    U8 const value = isValidClassification ? U8(classification)
+                                           : UNREPRESENTABLE_CLASSIFICATION;
+    lp.set_classification(value);
   }
 };
 
