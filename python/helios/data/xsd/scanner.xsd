@@ -165,7 +165,6 @@
                                             <xs:attribute type="xs:float" name="beamDivergenceY_rad" use="optional"/>
                                             <xs:attribute type="xs:string" name="name" use="optional"/>
                                             <xs:attribute type="opticsType" name="optics" use="optional"/>
-                                            <xs:attribute type="xs:string" name="pulseFreqs_Hz" use="optional"/>
                                             <xs:attribute type="xs:float" name="pulseLength_ns" use="optional"/>
                                             <xs:attribute type="xs:float" name="rangeMin_m" use="optional"/>
                                             <xs:attribute type="xs:float" name="rangeMax_m" use="optional"/>
