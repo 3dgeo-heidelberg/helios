@@ -2,58 +2,70 @@
 Scanners and platforms
 ======================
 
-HELIOS comes with a list of pre-defined scanners and platforms that are configured using XML files. These can be found in `python/helios/data`.
-Users can also create their own scanners by definining them via XML files and providing the asset path where HELIOS can find them.
-They can then be selected by their unique ID at creation of the survey, either in the Python API or in the survey XML file.
+HELIOS comes with a list of pre-defined scanners and platforms that are configured in `python/helios/scanner.py` and `python/helios/platforms.py`.
+Users can also create their own scanners and platforms by defining them within their Python scripts.
+Predefined scanners and platforms are selected by name with ``scanner_from_name()`` / ``platform_from_name()``.
+All available names can be listed with ``list_scanners()`` / ``list_platforms()``.
 
 Scanner system definitions
 --------------------------
 
-Built-in scanners are defined in the two XML files ``scanners_als.xml`` and ``scanners_tls.xml`` that are shipped with the Python package.
-Here is an example definition for the RIEGL VUX-1UAV:
+There are two general classes of scanners: 
 
+- a ``SingleScanner`` is composed of a single ``device`` (class ``ScanningDevice``)
+- a ``MultiScanner`` is composed of a tuple of multiple ``channels`` (instances of ``ScanningDevice``)
 
-.. code-block:: xml
+Here is an example definition for the RIEGL VZ-600i:
 
-  <!-- ##### BEGIN RIEGL VZ-600i ##### -->    
-  <scanner  id                         = "riegl_vz600i"
-            name                       = "RIEGL VZ-600i"
-            accuracy_m                 = "0.005"
-            beamDivergence_rad         = "0.00035"
-            headRotatePerSecMax_deg    = "360"
-            optics                     = "rotating"
-            pulseFreqs_Hz              = "140000,600000,1200000,2200000"
-            pulseLength_ns             = "5"
-            rangeMin_m                 = "0.5"
-            scanAngleMax_deg           = "52.5"
-            scanAngleEffectiveMax_deg  = "52.5"
-            scanFreqMin_Hz             = "4"
-            scanFreqMax_Hz             = "420">
-      
-      <FWFSettings beamSampleQuality="3"/>    
-      <beamOrigin x="0" y="0" z="0.2">
-          <rot axis="y" angle_deg="0" />
-          <rot axis="z" angle_deg="0" />
-          <rot axis="x" angle_deg="0" />
-      </beamOrigin>
-      <headRotateAxis x="0" y="0" z="1"/>
-      
-  </scanner>
-  <!-- ##### END RIEGL VZ-600i ##### -->
+.. code-block:: python
 
+    @registered_scanner("riegl_vz_600i")
+    def riegl_vz_600i() -> Scanner:
+        # Intended platform: tripod (static TLS).
+        return SingleScanner(
+            device=ScanningDevice(
+                pulse_amplitude=16.0 / math.exp(2),
+                id="riegl_vz600i",
+                supported_pulse_frequencies=(
+                    140 * units.kHz,
+                    600 * units.kHz,
+                    1200 * units.kHz,
+                    2200 * units.kHz,
+                ),
+                optics=RotatingOptics(
+                    scan_angle_max=52.5 * units.deg,
+                    scan_frequency_min=4 * units.Hz,
+                    scan_frequency_max=420 * units.Hz,
+                    scan_angle_effective_max=52.5 * units.deg,
+                ),
+                beam_origin_position=(0, 0, 0.2),
+                beam_divergence=0.35 * units.mrad,
+                pulse_length=3 * units.ns,
+                wavelength=1550 * units.nm,
+                detector=Detector(
+                    accuracy=0.005 * units.m,
+                    range_min=0.5 * units.m,
+                ),
+                head=ScannerHead(
+                    rotation_axis=(0, 0, 1),
+                    rotation_speed_max=360 * units.deg / units.s,
+                ),
+            )
+        )
 
-Within the ``<scanner>`` tag, sensor specifications are given. The two basic ones are:
+A ``ScanningDevice`` has an ``id`` and parameters according to real scanner specifications.
+We list them below, split by emitter, deflector, detector, and scanner head.
+In Python, parameters can be provided in different units via ``helios.units`` (e.g., ``beam_divergence`` in either degrees or milliradians).
+A bare number without a unit is interpreted in SI/internal units (rad, m, s, Hz).
+Rotation speeds (cf. ``ScannerHead``, ``RisleyOptics``) should be written as ``units.deg / units.s`` or ``units.turn / units.s``, not as ``units.Hz``.
 
-* ``id``: the scanner ID. It is used to reference it in the survey file.
-* ``name``: name of the scanner
-
-Then there are parameters for the the emittor, the deflector, the detector, the scanner head and fullwave settings. 
+Parameter names used in the XML definitions are included in parentheses.
 
 **Emitter**:
 
-* ``beamDivergenceX_rad`` / ``beamDivergenceY_rad``: Full-angle divergences at the :math:`1/e^2` intensity boundary along the beam principal axes, in radians (emitter-local right/up at zero beam rotation). A lone axis value sets both axes. No values inherit the parent pair, with a root default of 0.0003 rad on both axes. Existing emitter orientation rotates the ellipse. See :doc:`intensity_fwf` for sampling and channel examples.
-* ``beamRotation_deg``: Optional footprint rotation about local forward, default 0 degrees. Positive angles rotate local right toward up. Channels inherit the scanner value unless overridden. Finite angles wrap modulo 360 degrees.
-* ``beamDivergence_rad``: Circular shorthand. When combined with explicit axes, the scalar sets both defaults and explicit axes override them.
+* ``beam_divergence_x`` / ``beam_divergence_y`` (XML: ``beamDivergenceX_rad`` / ``beamDivergenceY_rad``): Full-angle divergences at the :math:`1/e^2` intensity boundary along the beam principal axes (emitter-local right/up at zero beam rotation). A lone axis value sets both axes. If neither is given, the values are inherited from the parent; the root default is 0.0003 rad on both axes. Existing emitter orientation rotates the ellipse. See :doc:`intensity_fwf` for sampling and channel examples.
+* ``beam_rotation`` (XML: ``beamRotation_deg``): Optional footprint rotation about local forward, default 0 degrees. Positive angles rotate local right toward up. Channels inherit the scanner value unless overridden. Finite angles wrap modulo 360 degrees.
+* ``beam_divergence`` (XML: ``beamDivergence_rad``): Circular shorthand. When combined with explicit axes, the scalar sets both defaults and explicit axes override them.
 
   If a technical specification provides the beam divergence at the :math:`1/e` power points or at 50% peak intensity (i.e., Full Width at Half Maximum, FWHM), it must be converted to the :math:`1/e^2` reference using the following relationships:
 
@@ -64,40 +76,59 @@ Then there are parameters for the the emittor, the deflector, the detector, the 
      \theta_{1/e^2} = \frac{2 \cdot \text{FWHM}}{\sqrt{2 \ln 2}}
 
   These conversions are based on the Gaussian beam profile assumption, where the intensity follows a Gaussian distribution.
+  HELIOS directly provides the two necessary conversion factors in the variables ``FWHM_TO_1_OVER_E2`` and ``ONE_OVER_E_TO_1_OVER_E2``.
+  
+  .. code-block:: python
 
-* ``pulseFreqs_Hz``: List of supported pulse frequency or frequencies [Hz].
-* ``pulseLength_ns``: Laser pulse length/duration [ns] (default: 4.0).
-* ``wavelength_nm``: Wavelength [nm] (default: 1064).
-* ``pulseAmplitude_W``: Effective peak optical power of the entire emitted beam before footprint truncation [W] (default: 1.0, a reference amplitude). Supply or calibrate this value for the operating conditions. It is not inferred from average power or pulse frequency. Subrays receive fractions of this power, so their number does not change the total. Channels inherit the scanner value unless overridden. Values must be finite and nonnegative. Zero produces no detected returns. See :ref:`pulse_amplitude` for migration.
+    from helios import FWHM_TO_1_OVER_E2
+    beam_divergence=0.5 * units.mrad * FWHM_TO_1_OVER_E2
+
+
+* ``supported_pulse_frequencies`` (XML: ``pulseFreqs_Hz``): List of supported pulse frequencies.
+* ``pulse_length`` (XML: ``pulseLength_ns``): Laser pulse length/duration (default: 4.0 ns).
+* ``wavelength`` (XML: ``wavelength_nm``): Wavelength (default: 1064 nm).
+* ``pulse_amplitude`` (XML: ``pulseAmplitude_W``): Effective peak optical power of the entire emitted beam before footprint truncation (default: 1.0 W, a reference amplitude). Supply or calibrate this value for the operating conditions. It is not inferred from average power or pulse frequency. See :ref:`pulse_amplitude` for migration.
 
 **Deflector**:
 
-- ``scanAngleMax_deg``: Maximum possible scan angle [deg], defined as half-angle. For conic ("Palmer-") scanners, this parameter determines the half-opening angle of the conical scan pattern.
-- ``scanFreqMin_Hz`` and ``scanFreqMax_Hz``: Minimum and maximum values to define the possible scan frequency range [Hz]
-- ``optics``: Laser beam deflector. Supported deflectors and the deflector parameters that are used to define their patterns are listed below. Settings specific to a deflector type are marked as **specific**.
+The beam deflector is set with ``optics``, which takes an instance of one of the optics classes below (XML: the ``optics`` attribute selects the type; the parameters are attributes of the ``<scanner>`` or ``<channel>`` tag).
+All deflectors except Risley prisms share the following parameters:
 
-    - **(a)** rotating mirror (``rotating``)
-        - ``scanAngleMax_deg``
-        - ``scanFreqMin_Hz`` and ``scanFreqMax_Hz``
-        - ``scanAngleEffectiveMax_deg`` (**specific**): Effective maximum possible scan angle [deg]. If a data sheet provides an "effective measurement rate" different from the pulse repetition rate (PRR) (pulse frequency), obtain the ratio of PRR to effective measurement rate. Multiply the maximum scan angle (as in the data sheet) with this ratio to obtain the ``scanAngleMax_deg`` and supply the maximum scan angle (as in the data sheet) as ``scanAngleEffectiveMax_deg``. Background: For rotating mirrors, the actual output window might be smaller than the maximum output window. The reason not to utilize the full available angular domain is that the beam has a finite size, i.e., the spot on the mirror will not "jump" from one face of the deflector to the next - resulting in scattering in not-well defined directions. The available angular domain may further be contrained by occlusions, e.g., by the casing or mounting of the scanner.
-    - **(b)** fiber array (``line``)
-        - ``scanAngleMax_deg``
-        - ``scanFreqMin_Hz`` and ``scanFreqMax_Hz``
-        - ``numFibers`` (**specific**): Number of fibers in the array.
-    - **(c)** oscillating mirror (``oscillating``)
-        - ``scanAngleMax_deg``
-        - ``scanFreqMin_Hz`` and ``scanFreqMax_Hz``
-        - ``scanProduct`` (**specific**): The maximum scan product determines the maximum scanner velocity. It is the product of the maximum scan rate and maximum scan angle, which are inversely proportional to each other :cite:p:`Ussyshkin.2008`. 
-    - **(d)** conic mirror (``conic``)
-        - ``scanAngleMax_deg``
-        - ``scanFreqMin_Hz`` and ``scanFreqMax_Hz``
-        - **note**: the parameter scan angle in the scanner settings of a survey XML is not used for this beam deflector because this scanner type does not have a selectable scan angle. The ``maxScanAngle_deg`` defined in the scanner XML is used as half-opening angle of the cone.
-    - **(e)** risley prims (``risley``)
-        - ``rotorFreq1_Hz``, ``rotorFreq2_Hz``, and ``rotorFreq3_Hz`` (**specific**): rotational speeds of the three prisms [Hz].
-        - ``angle1_deg``, ``angle2_deg``, and ``angle3_deg`` (**specific**): prism apex angles [deg].
-        - ``refrIndex1``, ``refrIndex2``, and ``refrIndex3`` (**specific**): refractive indices of the three prisms.
-        - ``refrIndex_air`` (**specific**): refractive index of air.
-        - **note**: the parameters ``scanFreq_Hz`` and ``scanAngle_deg`` are not used for this deflector.
+* ``scan_angle_max`` (XML: ``scanAngleMax_deg``): Maximum possible scan angle, defined as half-angle. For conic ("Palmer") scanners, this is the half-opening angle of the scan cone.
+* ``scan_frequency_min`` and ``scan_frequency_max`` (XML: ``scanFreqMin_Hz`` and ``scanFreqMax_Hz``): Range of possible scan frequencies (scan lines per second).
+
+Supported deflectors and their specific parameters:
+
+* **(a)** rotating polygon mirror, ``RotatingOptics`` (XML: ``rotating``)
+
+  * ``scan_angle_effective_max`` (XML: ``scanAngleEffectiveMax_deg``): Effective maximum scan angle. If a data sheet provides an "effective measurement rate" lower than the pulse repetition rate (PRR), multiply the maximum scan angle of the data sheet by the ratio PRR / effective measurement rate and use the result as ``scan_angle_max``. The maximum scan angle of the data sheet becomes ``scan_angle_effective_max``.
+    Background: for rotating mirrors, the usable output window is smaller than the full sweep of a mirror facet. The beam has a finite size, so pulses emitted while the spot crosses from one facet to the next would be scattered in poorly defined directions. The usable angular range may be further limited by occlusions, e.g., by the casing or mounting of the scanner.
+    Example: the RIEGL VZ-400 has a vertical field of view of 100° (+60° to -40°), i.e., a half-angle of 50°, which becomes ``scan_angle_effective_max``. According to its data sheet, the PRR is 2.4 times the effective measurement rate, so ``scan_angle_max`` is 2.4 × 50° = 120°.
+
+* **(b)** fiber array, ``LineOptics`` (XML: ``line``)
+
+  * ``number_of_fibers`` (XML: ``numFibers``): Number of fibers in the array.
+
+* **(c)** oscillating mirror, ``OscillatingOptics`` (XML: ``oscillating``)
+
+  * ``scan_product`` (XML: ``scanProduct``): The maximum scan product determines the maximum scanner velocity. It is the product of the maximum scan rate and maximum scan angle, which are inversely proportional to each other :cite:p:`Ussyshkin.2008`.
+
+* **(d)** conic mirror, ``ConicOptics`` (XML: ``conic``)
+
+  * No specific parameters. The scan angle of the leg settings (``scan_angle`` / ``scanAngle_deg``) is not used, because this deflector has no selectable scan angle. ``scan_angle_max`` is used as half-opening angle of the cone.
+
+* **(e)** Risley prisms, ``RisleyOptics`` (XML: ``risley``)
+
+  * ``prisms``: Tuple of ``Prism`` instances, traversed by the beam in the given order (XML: up to three prisms, numbered 1 to 3). Each ``Prism`` has:
+
+    * ``angle`` (XML: ``angle1_deg``, ...): Prism apex (wedge) angle.
+    * ``inclined_on_left``: Orientation of the inclined prism face. In XML, it is given by the sign of the angle: positive angles mean ``inclined_on_left=True``, negative angles ``inclined_on_left=False``.
+    * ``refractive_index`` (XML: ``refrIndex1``, ...): Refractive index of the prism.
+    * ``rotation_speed`` (XML: ``rotorFreq1_Hz``, ...): Signed rotation speed; the sign gives the direction of rotation. In Python, give it in revolutions per second as ``units.turn / units.s`` (not ``units.Hz``, which is interpreted as rad/s).
+
+  * ``air_refractive_index`` (XML: ``refrIndex_air``): Refractive index of air (default: 1.0).
+  * ``incident_beam`` (XML: ``<incidentBeam x="..." y="..." z="..."/>``): Direction of the beam entering the first prism (default: ``(0, 1, 0)``). Multi-channel Risley scanners such as the Livox Avia use it to offset the channels.
+  * The leg settings ``scan_frequency`` and ``scan_angle`` (XML: ``scanFreq_Hz`` and ``scanAngle_deg``) are not used for this deflector.
 
 
 .. figure:: img/deflectors.png
@@ -111,112 +142,148 @@ Then there are parameters for the the emittor, the deflector, the detector, the 
     Figure: Different scan patterns supported by HELIOS++.
 
 
-**Detector**:
+**Detector** (``detector``, class ``Detector``):
 
-- ``rangeMin_m``: Minimum range in m
-- ``accuracy_m``: Sensor accuracy in m
-- ``maxNOR``: Maximum number of returns per pulse, e.g., if maxNOR equals 1, only the first return is recorded for each pulse. If maxNOR is 0 (default), the number of returns per pulse is not limited.
+* ``range_min`` (XML: ``rangeMin_m``): Minimum range.
+* ``range_max`` (XML: ``rangeMax_m``): Maximum range (default: unlimited).
+* ``accuracy`` (XML: ``accuracy_m``): Ranging accuracy.
 
-**Head:**
+Two related settings are parameters of the ``ScanningDevice`` itself:
 
-* ``headRotatePerSecMax_deg``: Maximum speed of scanner head rotation [deg].
-* Tag: ``<headRotateAxis >``: Axis around which the scanner head is rotated.
-* Tag: ``<beamOrigin>``: Origin of the laser beam. The position (x,y,z coordinates) and the attitude (rotations about X,Y,Z) can be provided. The offset and rotations are defined in the same manner as for the ``scannerMount`` tag in the Platforms XML. By default, the beam origin is assumed to be in the center of the scanner, and the axes of the beam to be aligned with the axes of the scanner. The rotation defined in ``<beamOrigin>`` is applied before the one of the ``<scannerMount>`` in the Platforms XML. We suggest to use the ``beamOrigin`` rotation to point the scanner downwards and have it scan left-to-right (for airborne systems), as this is the default use case. If no rotation is provided, the scanner looks to the front of the platform and scans up-down: 
+* ``max_returns`` (XML: ``maxNOR``): Maximum number of returns per pulse, e.g., with 1 only the first return of each pulse is recorded. With 0 (default), the number of returns per pulse is not limited.
+* ``received_energy_min`` (XML: ``receivedEnergyMin_W``): Detection threshold (default: 0.0001). Despite its name, it is compared directly with the intensity samples; see :doc:`intensity_fwf`.
+
+**Head** (``head``, class ``ScannerHead``):
+
+* ``rotation_speed_max`` (XML: ``headRotatePerSecMax_deg``): Maximum rotation speed of the scanner head, e.g., ``360 * units.deg / units.s``.
+* ``rotation_axis`` (XML: ``<headRotateAxis x="..." y="..." z="..."/>``): Axis around which the scanner head is rotated.
+
+**Beam origin**:
+
+* ``beam_origin_position`` (XML: ``<beamOrigin x="..." y="..." z="...">``): Position of the origin of the laser beam relative to the scanner.
+* ``beam_origin_attitude`` (XML: ``<rot>`` elements within ``<beamOrigin>``): Orientation of the beam origin, e.g., ``Rotation.from_axis_angles(rotations=(("x", 90 * units.deg), ("z", 90 * units.deg)))``.
+
+By default, the beam origin is assumed to be in the center of the scanner, and the axes of the beam to be aligned with the axes of the scanner.
+The beam origin rotation is applied before the scanner mount rotation of the platform (see :ref:`scanner-mount`).
+If no rotation is provided, the scanner looks to the front of the platform and scans up-down:
 
 .. figure:: img/default_orientation.png
     :align: center
     :alt: Default scanner orientation
 
-The rotation can be given in ``local`` mode by setting ``<beamOrigin [...] rotations="local">``, where axes are rotated. By default, axes are kept fixed in the ``global`` mode. Also see the :ref:`scanner-mount` section for platforms.
+The rotations are applied in the given order. By default, each rotation is about the fixed global axes. With ``frame="local"`` (XML: ``<beamOrigin [...] rotations="local">``), each rotation is about the axes as rotated by the preceding rotations.
 
-The x, y, z coordinates of the position of the origin of the laser beam are set in the following coordinate system: 
+The x, y, z coordinates of the position of the origin of the laser beam are set in the following coordinate system:
 
 .. figure:: img/beam_origin.png
     :align: center
     :alt: Beam origin
 
-**FWF settings**:
+Airborne scanners intended for crewed aircraft (e.g., RIEGL LMS/VQ, Leica, Optech) have no beam origin rotation; the scanner mount of the ``sr22`` platform points them downwards.
+Scanners intended for UAVs (RIEGL VUX/miniVUX, the airborne Livox and DJI variants) rotate their beam origin by 90 deg about x and 90 deg about z, which matches the scanner mount of the copter platforms (``copter_linearpath``; in XML also ``quadcopter``).
+The intended platform of each predefined scanner is noted in a comment in ``python/helios/scanner.py``.
 
-These are defined in a separate tag ``<FWFSettings>``, see :doc:`Full waveform and intensity modelling <intensity_fwf>`.
+**Full waveform settings** (``full_waveform``, class ``FullWaveformSettings``; XML: ``<FWFSettings>`` tag), see :doc:`Full waveform and intensity modelling <intensity_fwf>`.
+In Python, the settings of the survey (``Survey(full_waveform_settings=...)``) are applied to all channels when the survey is run and replace the scanner's own settings:
 
-- ``beamSamplingMethod`` (``polar`` by default, or ``cartesian``)
-- ``beamSampleQuality``
-- ``beamSamplingFactor``
-- ``sampleSpacing_ns``
-- ``maxRecordingSpan_ns``
-- ``peakWindow_ns``
+These are usually set at the survey level (overwriting whatever is defined in the scanner), but can also be part of a scanner definition.
+
+* ``beam_sampling_method`` (XML: ``beamSamplingMethod``): ``"polar"`` (default) or ``"cartesian"``.
+* ``beam_sample_quality`` (XML: ``beamSampleQuality``)
+* ``beam_sampling_factor`` (XML: ``beamSamplingFactor``)
+* ``sample_spacing`` (XML: ``sampleSpacing_ns``)
+* ``max_recording_span`` (XML: ``maxRecordingSpan_ns``)
+* ``peak_window`` (XML: ``peakWindow_ns``)
+* ``pulse_shape`` (XML: ``pulseShape``)
 
 **Other parameters**:
 
-- ``opticalEfficiency``: Efficiency of the scanner, i.e. :math:`\eta_{\text{Sys}}` in the LiDAR equation :cite:p:`HoeflePfeifer.2007` (default: 0.99).
+* ``optical_efficiency`` (XML: ``opticalEfficiency``): Efficiency of the scanner, i.e. :math:`\eta_{\text{Sys}}` in the LiDAR equation :cite:p:`HoeflePfeifer.2007` (default: 0.99).
+* ``atmospheric_visibility`` (XML: ``atmosphericVisibility_km``): Used to calculate atmospheric attenuation, i.e. :math:`\eta_{\text{Atm}}`, following :cite:t:`Carlsson.2001`. The calculation depends on the scanner's wavelength (default: 23 km).
+* ``receiver_diameter`` (XML: ``receiverDiameter_m``): Diameter of the receiver aperture, used in the LiDAR equation (default: 0.15 m).
 
-- ``atmosphericVisibility_km``: Used to calculate atmospheric attenuation, i.e. :math:`\eta_{\text{Atm}}`, following :cite:t:`Carlsson.2001`. The calculation depends on the scanner's wavelength (default: 23.0 km).
-
-- ``receiverDiameter_m``: Unused parameter (default: 0.15 m).
-
-With these parameters, custom scanners can be defined from scanner datasheets.
-Or built-in scanners can be modified, e.g., to add a tilt mount or to change the beam divergence.
-
-Scan duration
-^^^^^^^^^^^^^
-
-The duration of a scan is either directly specified by the user (``maxDuration_s`` in XMLs, ``max_duration`` in the Python API)
-or determined based on the platform or scanner behavior.
-The ``max_duration`` per-leg scanner setting is particularly useful for systems with no other
-stopping mechanism, such as scans with a static Livox Avia (no platform movement nor head rotation). It also supersedes the other stopping criteria mentioned below.
-
-Without ``max_duration``:
-
-* **Static platform** (e.g., a tripod) with a rotating-head scanner: the scan ends once the scanner finishes the specified head rotation.
-* **Moving platform** (e.g., a UAV): the scan ends once the platform reaches the next waypoint or -- in trajectory mode -- once it has finished the trajectory.
-  Completion of the head rotation does not end the scan on a moving platform.
-
-
-Scan pattern time offset
-^^^^^^^^^^^^^^^^^^^^^^^^
-
-By default, HELIOS++ starts every scan from the same initial state of the beam deflector (e.g., mirror angle or prism orientation),
-i.e., the first point lies at a fixed position within the scan pattern.
-This agrees with real-world scanners whose rotating mirrors are reset to a default position between scans.
-In other systems, the first point of a scan can lie anywhere within the pattern.
-This is for instance the case with Risley prism Livox scanners, where the prisms continuously rotate even when no points are being recorded.
-
-To replicate such a start more accurately, the parameter ``opticsWarmupPhase_s`` (XMLs) / ``optics_warmup_phase`` (Python API)
-specifies a time offset in seconds (default: 0) from the default initial state.
-Before the first pulse is emitted, HELIOS++ advances the beam deflector and the scanner head by this time without emitting pulses.
-The offset is rounded to a whole number of pulse periods.
-The warmup phase is a phase offset within the scan pattern, not a simulated physical warmup of the instrument.
-Note that it is not part of the simulated scan: simulated GPS time starts with the first emitted pulse and the warmup time does not count toward ``max_duration``.
-
+With these parameters, custom scanners can be defined from scanner data sheets, and predefined scanners can be modified, e.g., to change the beam divergence.
+See :doc:`scanners_and_platforms` for examples in Python.
 
 Multi-channel scanner
 ^^^^^^^^^^^^^^^^^^^^^
 
-It is possible to configure a scanner to be a MultiScanner or Multi-channel scanner. First, it is necessary to have a standard scanner definition.
-This specification will then be used as the default configuration for each channel.
-Second, it is possible to define a `<channels>` element with as many `<channel>` elements inside as desired.
-For each channel, it is possible to define almost all attributes that can be defined for a single scanner, including the optics.
-Thus, it is possible to have different channels with different beam deflection methods.
-The only attributes all channels must share are those related to the pulse frequency.
-At the moment, HELIOS++ uses the pulse frequency to define the simulation frequency.
-Therefore, it does not support channels with different pulse frequencies.
+A ``MultiScanner`` is composed of several channels, each a full ``ScanningDevice`` as for a ``SingleScanner``.
+In Python, collect the parameters that differ between channels in a tuple and create the channels with a generator expression.
+Parameters shared by all channels are then written only once.
+The following example is shortened from the Livox Mid-100 definition: three Livox Mid-40 units, fanned out by ±30 deg about the z axis.
+
+.. code-block:: python
+
+    @registered_scanner("livox_mid100")
+    def livox_mid100() -> Scanner:
+        # Intended platform: tripod or ground vehicle, level and forward-looking.
+        channel_specs = (  # (channel id, beam origin rotations)
+            ("0", (("z", -30 * units.deg),)),
+            ("1", ()),
+            ("2", (("z", 30 * units.deg),)),
+        )
+        return MultiScanner(
+            channels=tuple(
+                ScanningDevice(
+                    id=channel_id,
+                    beam_origin_attitude=Rotation.from_axis_angles(rotations=rotations),
+                    # identical for all channels:
+                    supported_pulse_frequencies=(100 * units.kHz,),
+                    optics=RisleyOptics(
+                        prisms=(
+                            Prism(
+                                angle=17.9630 * units.deg,
+                                inclined_on_left=False,
+                                refractive_index=1.51,
+                                rotation_speed=121.5666 * units.turn / units.s,
+                            ),
+                            Prism(
+                                angle=17.9630 * units.deg,
+                                inclined_on_left=True,
+                                refractive_index=1.51,
+                                rotation_speed=-77.7333 * units.turn / units.s,
+                            ),
+                        ),
+                    ),
+                    beam_divergence_x=0.03 * units.deg * FWHM_TO_1_OVER_E2,
+                    beam_divergence_y=0.28 * units.deg * FWHM_TO_1_OVER_E2,
+                    wavelength=905 * units.nm,
+                    max_returns=2,
+                    detector=Detector(accuracy=0.02 * units.m, range_min=1 * units.m),
+                )
+                for channel_id, rotations in channel_specs
+            )
+        )
+
+In XML, a multi-channel scanner is defined like a single scanner: the attributes of the ``<scanner>`` tag are the defaults for all channels.
+The channels are added as ``<channel>`` elements inside a ``<channels>`` element.
+Each ``<channel>`` contains only what differs from the defaults, and it can override almost all scanner attributes, including the optics.
+The following excerpt corresponds to the beam origin rotations of the Python example above:
 
 .. code-block:: xml
 
-    <scanner ...>
+    <scanner id="livox_mid-100">  <!-- further scanner attributes omitted -->
         <channels>
             <channel id="0">
                 <beamOrigin x="0" y="0" z="0">
-                            <rot axis="z" angle_deg="-30"/>
-                        </beamOrigin>
+                    <rot axis="z" angle_deg="-30"/>
+                </beamOrigin>
             </channel>
             <channel id="1">
+                <beamOrigin x="0" y="0" z="0"/>
+            </channel>
+            <channel id="2">
                 <beamOrigin x="0" y="0" z="0">
-                            <rot axis="z" angle_deg="30"/>
-                        </beamOrigin>
+                    <rot axis="z" angle_deg="30"/>
+                </beamOrigin>
             </channel>
         </channels>
     </scanner>
+
+Channels can thus differ in almost every parameter, even in the type of beam deflector.
+The only exception are the supported pulse frequencies, which must be the same for all channels:
+HELIOS++ uses the pulse frequency as the simulation frequency and therefore does not support channels with different pulse frequencies.
 
 The output setting ``split_by_channel`` (``--splitByChannel`` CLI argument) can be used to make multi-channel scanners write their output point clouds to a different file per channel.
 
@@ -224,52 +291,49 @@ The output setting ``split_by_channel`` (``--splitByChannel`` CLI argument) can 
 Platform definition
 --------------------
 
-HELIOS++ supports static and dynamic as well as terrestrial and airborne platforms. Built-in platforms are defined in ``platforms.xml``.
-Users can also define their own platforms by creating an XML file and providing the asset path where HELIOS can find it.
-They can then be selected by their unique ID at creation of the survey, either in the Python API or in the survey XML file.
+HELIOS++ supports static and dynamic, and terrestrial and airborne platforms.
 
 Static platforms
 ^^^^^^^^^^^^^^^^
 
-Terrestrial laser scanning (TLS) simulations are conducted from static platforms, e.g., the `` tripod``. Per default, the ``tripod`` is mounted at a height of 1.5 m.
+Terrestrial laser scanning (TLS) simulations are conducted from static platforms, e.g., the ``tripod``. Per default, the ``tripod`` is mounted at a height of 1.5 m.
 Each leg is considered a single scan position.
-
-Note that for static surveys, the ``force_on_ground`` parameter (``onGround`` in the survey XML) comes in handy.
-It forces the platform to be placed at ground level, where the ground is defined via the material properties.
 
 Dynamic platforms
 ^^^^^^^^^^^^^^^^^
 
-For simple trajectories defined by multiple waypoints, the ``linearpath`` platform can be used.
-This platform type simply moves on a straight line from one waypoint (`leg`) to the next with a constant speed.
-
-For more complex trajectories, interpolated trajectories can be used as demonstrated in the following notebooks: 
-
-- `06-als_hd_height_above_ground <06-als_hd_height_above_ground.ipynb>`_
-- `13-interpolated_trajectory <13-interpolated_trajectory.ipynb>`_
+Dynamic platforms carry the scanner along a path, e.g., the ``sr22`` aircraft, the ``copter_linearpath`` UAV or the vehicle platforms.
+The platform definition only describes how the scanner is mounted (see :ref:`scanner-mount`).
+The movement path itself is defined per survey, either by waypoints or by a trajectory, see :doc:`surveys`.
 
 .. _scanner-mount:
 
 Scanner mount
 ^^^^^^^^^^^^^^
 
-The way in which the scanner is mounted on the platform can be defined in the ``scannerMount`` tag of the Platforms XML.
+The way in which the scanner is mounted on the platform can be defined in the ``scanner_mount`` (XML: ``scannerMount``).
 The position (x,y,z coordinates) and the attitude (rotations about X,Y,Z) can be provided.
-The offset and rotations are defined in the same manner as for the ``beamOrigin`` tag in the Scanners XML.
+The offset and rotations are defined in the same manner as for the ``beam_origin`` (XML: ``beamOrigin``) of a scanner.
 
 For instance, to specify a scanner that is facing down and scanning orthogonally to the platform orientation (as is the case for ALS), use:
 
-.. code-block:: xml
+.. code-block:: python
 
-    <platform id="sr22" name="Cirrus SR-22" type="linearpath">
-        <scannerMount z="0.7" rotation="global">
-            <rot axis="Z" angle_deg="-90" /> <!-- scan plane: left-to-right -->
-            <rot axis="Y" angle_deg="90" /> <!-- main direction: downwards -->
-        </scannerMount>
-    </platform>
+    @registered_platform("sr22")
+    def sr22() -> Platform:
+        return LinearPathPlatform(
+            scanner_mount_position=np.array((0, 0, 0.7)) * units.m,
+            scanner_mount_attitude=Rotation.from_axis_angles(
+                rotations=(
+                    ("x", -90 * units.deg),  # main direction: downwards
+                    ("z", 90 * units.deg)    # scan plane: left-to-right
+                    )
+            ),
+        )
 
-The scanner's coordinate system is defined as R-F-U, i.e. the first axis (X) is pointing to the right wingtip, the second axis (Y) is pointing towards the front of the platform and the third axis (Z) is pointing upwards, i.e. to zenith. 
-For rotating mirror, fibre array and oscillating scanners, the scan plane is created by the second and the third axis, and the main scan direction is the Y-Axis (forward).
+The scanner's coordinate system is defined as R-F-U, i.e. the first axis (X) is pointing to the right wingtip, the second axis (Y) is pointing towards the front of the platform and the third axis (Z) is pointing upwards, i.e. to zenith.
+For rotating mirror, fiber array and oscillating scanners, the scan plane is spanned by the second and the third axis, and the main scan direction is the Y axis (forward).
+Conic and Risley scanners create their patterns around the Y axis.
 Without rotation, this results in a scan pattern normal to the horizon:
 
 .. figure:: img/default_orientation.png
@@ -277,8 +341,9 @@ Without rotation, this results in a scan pattern normal to the horizon:
      :alt: Default scanner orientation
 
 
-Note that there are two modes of rotation, as defined in the ``scannerMount``-Tag: ``rotations="global"``, where the axes of rotation are kept fixed in space, and ``rotations="local"``, where the axes are rotated with the scanner.
-The difference is prominent when completing turns about multiple axes, and is shown in the following example. If no mode is provided, global mode assumed.
+Rotations can be given in two modes: in the ``global`` mode (default), the axes of rotation are kept fixed in space; in the ``local`` mode, the axes are rotated with the scanner.
+In Python, the mode is set with the ``frame`` argument of ``Rotation.from_axis_angles`` (XML: the ``rotations`` attribute of the ``<scannerMount>`` or ``<beamOrigin>`` tag).
+The difference becomes apparent when combining rotations about multiple axes, as shown in the following example.
 
 The task here is to create a scanner that looks backwards, 20° off-nadir.
 
@@ -307,7 +372,7 @@ The task here is to create a scanner that looks backwards, 20° off-nadir.
           :align: center
      - .. figure:: /img/local_y_90.png
           :alt: Local mode - Y-axis rotation 90°
-          :width: 81000%
+          :width: 100%
           :align: center
 
    * - Y-axis: 90°, X-axis: -110°
@@ -330,29 +395,49 @@ The task here is to create a scanner that looks backwards, 20° off-nadir.
           :width: 100%
           :align: center
 
-The orange triangle shows the scan plane. Note, how the axes in the local mode change their direction with respect to the platform after every rotation. For the global mode, the following definition gives the desired result:
+The orange triangle shows the scan plane. Note how the axes in the local mode change their direction with respect to the platform after every rotation.
+In the global mode, the following definition gives the desired result:
+
+.. code-block:: python
+
+    scanner_mount_attitude = Rotation.from_axis_angles(
+        rotations=(("y", 90 * units.deg), ("x", -110 * units.deg)),
+    )
 
 .. code-block:: xml
 
-    <scannerMount x="0.0" y="0.0" z="0.0" rotations="global">		
-        <rot axis="y" angle_deg="90" />	
-        <rot axis="x" angle_deg="-110" />	
+    <scannerMount x="0.0" y="0.0" z="0.0" rotations="global">
+        <rot axis="y" angle_deg="90" />
+        <rot axis="x" angle_deg="-110" />
     </scannerMount>
 
-and for the local mode, this definition is correct:
+In the local mode, this definition gives the same orientation:
+
+.. code-block:: python
+
+    scanner_mount_attitude = Rotation.from_axis_angles(
+        rotations=(("y", 90 * units.deg), ("z", -110 * units.deg)),
+        frame="local",
+    )
 
 .. code-block:: xml
 
-    <scannerMount x="0.0" y="0.0" z="0.0" rotations="local">		
-        <rot axis="y" angle_deg="90" />	
-        <rot axis="z" angle_deg="-110" />	
+    <scannerMount x="0.0" y="0.0" z="0.0" rotations="local">
+        <rot axis="y" angle_deg="90" />
+        <rot axis="z" angle_deg="-110" />
     </scannerMount>
 
 
-Note that an **additional rotation** is applied in the scanner's ``beamOrigin`` tag, which uses the same syntax.
-We suggest to use the ``beamOrigin`` rotation to point the scanner downwards and scan left-to-right (as this is the most common usecase) and the ``scannerMount`` (which is applied thereafter) for specialized mounts such as 23° off-nadir for airborne bathymetry (although this is usually solved by using a conical scan pattern with an opening angle of 46°).
+Note that the scanner's ``beam_origin_attitude`` (XML: ``<beamOrigin>``) is an **additional rotation**, which is applied before the scanner mount rotation.
+Both rotations together determine where the scanner looks, so a scanner has to fit the conventions of the platform it is mounted on.
+The predefined scanners and platforms follow two conventions (see the beam origin description in `Scanner system definitions`_):
 
-It is also possible to specify platform noise, which is described in :doc:`Error sources and randomness control <error_randomness>`.
+* **Crewed aircraft:** the scanner has no beam origin rotation, and the scanner mount of the platform (``sr22``, see above) points it downwards and makes it scan left-to-right.
+* **UAVs:** the scanner rotates its beam origin by 90° about x and 90° about z, and the scanner mount of the copter platform (``copter_linearpath``) rotates it by 175° about x.
+
+Static platforms such as the ``tripod`` have no mount rotation; the orientation of terrestrial scanners is defined by their own beam origin and head rotation axis.
+When defining a custom scanner for a predefined platform, follow the convention of that platform.
+The scanner mount can then be used for specialized mounts, e.g., the 20° off-nadir example above or 23° off-nadir for airborne bathymetry (although this is usually solved by a conic scanner with a half-opening angle of 23°).
 
 References
 ----------
