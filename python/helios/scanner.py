@@ -458,7 +458,7 @@ FWHM_TO_1_OVER_E2 = 2 / math.sqrt(2 * math.log(2))
 # Gaussian beam: full width at 1/e intensity × √2 = full width at 1/e²
 ONE_OVER_E_TO_1_OVER_E2 = math.sqrt(2)
 
-# UAV mount convention: copter platforms (copter_linearpath, quadcopter) flip the
+# UAV mount convention: copter platforms (e.g. copter_linearpath) flip the
 # scanner by ~180 deg about x, so UAV scanners rotate their beam origin by
 # x 90 deg, z 90 deg to point the beam down (RIEGL UAV scanners, Livox/DJI ALS variants).
 _UAV_BEAM_ORIGIN_ROTATIONS = (("x", 90 * units.deg), ("z", 90 * units.deg))
@@ -745,7 +745,7 @@ def riegl_vq_780i() -> Scanner:
 
 @registered_scanner("riegl_vux_1uav")
 def riegl_vux_1uav() -> Scanner:
-    # Intended platform: UAV/copter (e.g. copter_linearpath, quadcopter); the beam
+    # Intended platform: UAV/copter (e.g. copter_linearpath); the beam
     # origin is rotated (x 90 deg, z 90 deg) to point down on a copter mount.
     return SingleScanner(
         device=ScanningDevice(
@@ -781,7 +781,7 @@ def riegl_vux_1uav() -> Scanner:
 
 @registered_scanner("riegl_vux_1uav22")
 def riegl_vux_1uav22() -> Scanner:
-    # Intended platform: UAV/copter (e.g. copter_linearpath, quadcopter); the beam
+    # Intended platform: UAV/copter (e.g. copter_linearpath); the beam
     # origin is rotated (x 90 deg, z 90 deg) to point down on a copter mount.
     return SingleScanner(
         device=ScanningDevice(
@@ -822,7 +822,7 @@ def riegl_vux_1ha22() -> Scanner:
     # Intended platform: vehicle (e.g. vmq-1ha-car-0, RIEGL VMQ-1HA mobile mapping).
     # Mountable in any orientation (datasheet: land vehicles, tunnel measuring devices,
     # watercraft); the beam origin follows the UAV convention, so it also points down
-    # on copter mounts (copter_linearpath, quadcopter).
+    # on copter mounts (e.g. copter_linearpath).
     return SingleScanner(
         device=ScanningDevice(
             pulse_amplitude=16.0 / math.exp(2),
@@ -857,7 +857,7 @@ def riegl_vux_1ha22() -> Scanner:
 
 @registered_scanner("riegl_minivux_3uav")
 def riegl_minivux_3uav() -> Scanner:
-    # Intended platform: UAV/copter (e.g. copter_linearpath, quadcopter); the beam
+    # Intended platform: UAV/copter (e.g. copter_linearpath); the beam
     # origin is rotated (x 90 deg, z 90 deg) to point down on a copter mount.
     return SingleScanner(
         device=ScanningDevice(
@@ -972,13 +972,11 @@ def riegl_vq_1560i() -> Scanner:
             "0",
             (("y", 14 * units.deg),),
             1064 * units.nm,
-            (0, 1, 0),
         ),
         (
             "1",
             (("y", -14 * units.deg),),
             1064 * units.nm,
-            (0, 1, 0),
         ),
     )
     return MultiScanner(
@@ -1012,7 +1010,7 @@ def riegl_vq_1560i() -> Scanner:
                     range_min=100 * units.m,
                 ),
             )
-            for channel_id, beam_origin_rotations, wavelength, incident_beam in channel_specs
+            for channel_id, beam_origin_rotations, wavelength in channel_specs
         )
     )
 
@@ -1565,8 +1563,7 @@ def vlp16() -> Scanner:
         (
             str(channel_id),
             (("x", angle * units.deg),),
-            905 * units.nm,
-            (0, 1, 0),
+            905 * units.nm
         )
         for channel_id, angle in enumerate(channel_angles)
     )
@@ -1602,7 +1599,7 @@ def vlp16() -> Scanner:
                     rotation_speed_max=20 * units.turn / units.s,
                 ),
             )
-            for channel_id, beam_origin_rotations, wavelength, incident_beam in channel_specs
+            for channel_id, beam_origin_rotations, wavelength in channel_specs
         )
     )
 
