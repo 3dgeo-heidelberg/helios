@@ -24,6 +24,10 @@ project(Helios++
   LANGUAGES C CXX
   DESCRIPTION "Helios software for LiDAR simulations")
 
+if(MSVC)
+  set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreadedDLL")
+endif()
+
 # We also store relevant CMake modules in the cmake/ directory
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_SOURCE_DIR}/cmake/")
 
