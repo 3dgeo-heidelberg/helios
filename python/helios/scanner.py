@@ -1592,11 +1592,7 @@ def vlp16() -> Scanner:
     # Intended platform: ground vehicle (e.g. vehicle_linearpath) or tripod, level mount.
     channel_angles = (-15, 1, -13, 3, -11, 5, -9, 7, -7, 9, -5, 11, -3, 13, -1, 15)
     channel_specs = tuple(
-        (
-            str(channel_id),
-            (("x", angle * units.deg),),
-            905 * units.nm
-        )
+        (str(channel_id), (("x", angle * units.deg),), 905 * units.nm)
         for channel_id, angle in enumerate(channel_angles)
     )
     return MultiScanner(
