@@ -102,6 +102,10 @@ public:
     T defaultValue,
     std::string const defaultMsg = "Using default value for attribute")
   {
+    static_assert(std::is_same_v<T, bool> || std::is_same_v<T, int> ||
+                    std::is_same_v<T, float> || std::is_same_v<T, double> ||
+                    std::is_same_v<T, std::string>,
+                  "XmlUtils::getAttributeCast: unsupported attribute type");
     std::string type = typenameHelper<T>::name();
     return std::get<T>(XmlUtils::getAttribute(
       element, attrName, type, defaultValue, defaultMsg));

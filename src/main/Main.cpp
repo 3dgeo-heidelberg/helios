@@ -87,32 +87,37 @@ main(int argc, char** argv)
       setDefaultRandomnessGeneratorSeed(seed);
 
     // Load lidar simulation
-    helios::main::LidarSim app;
-    app.init(ap.parseSurveyPath(),
-             ap.parseAssetsPath(),
-             ap.parseOutputPath(),
-             ap.parseWriteWaveform(),
-             ap.parseWritePulse(),
-             ap.parseCalcEchowidth(),
-             ap.parseParallelizationStrategy(),
-             ap.parseNJobs(),
-             ap.parseChunkSize(),
-             ap.parseWarehouseFactor(),
-             ap.parseFullWaveNoise(),
-             ap.parseSplitByChannel(),
-             ap.parseDisablePlatformNoise(),
-             ap.parseDisableLegNoise(),
-             ap.parseLasOutput(),
-             ap.parseLas10(),
-             ap.parseZipOutput(),
-             ap.parseFixedIncidenceAngle(),
-             ap.parseGpsStartTime(),
-             ap.parseLasScale(),
-             ap.parseKDTreeType(),
-             ap.parseKDTreeJobs(),
-             ap.parseKDTreeGeometricJobs(),
-             ap.parseSAHLossNodes(),
-             ap.parseLegacyEnergyModel());
+    try {
+      helios::main::LidarSim app;
+      app.init(ap.parseSurveyPath(),
+               ap.parseAssetsPath(),
+               ap.parseOutputPath(),
+               ap.parseWriteWaveform(),
+               ap.parseWritePulse(),
+               ap.parseCalcEchowidth(),
+               ap.parseParallelizationStrategy(),
+               ap.parseNJobs(),
+               ap.parseChunkSize(),
+               ap.parseWarehouseFactor(),
+               ap.parseFullWaveNoise(),
+               ap.parseSplitByChannel(),
+               ap.parseDisablePlatformNoise(),
+               ap.parseDisableLegNoise(),
+               ap.parseLasOutput(),
+               ap.parseLas10(),
+               ap.parseZipOutput(),
+               ap.parseFixedIncidenceAngle(),
+               ap.parseGpsStartTime(),
+               ap.parseLasScale(),
+               ap.parseKDTreeType(),
+               ap.parseKDTreeJobs(),
+               ap.parseKDTreeGeometricJobs(),
+               ap.parseSAHLossNodes(),
+               ap.parseLegacyEnergyModel());
+    } catch (const std::exception& e) {
+      std::cerr << "HELIOS++ error: " << e.what() << std::endl;
+      return EXIT_FAILURE;
+    }
   }
 
 #if DATA_ANALYTICS >= 2

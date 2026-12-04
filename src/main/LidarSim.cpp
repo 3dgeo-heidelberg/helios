@@ -81,10 +81,6 @@ LidarSim::init(std::string surveyPath,
   xmlreader->sceneLoader.kdtGeomJobs = kdtGeomJobs;
   xmlreader->sceneLoader.kdtSAHLossNodes = sahLossNodes;
   std::shared_ptr<Survey> survey = xmlreader->load(legNoiseDisabled);
-  if (survey == nullptr) {
-    LOG_ERR("Failed to load survey!");
-    exit(-1);
-  }
 
   // Configure scanner from input arguments
   survey->scanner->setWriteWaveform(writeWaveform);
