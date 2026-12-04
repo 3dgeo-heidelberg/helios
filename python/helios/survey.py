@@ -43,7 +43,7 @@ from helios.validation import (
     validate_xml_file,
 )
 from helios.live import LiveViewer
-from helios.logger import configure_logging
+from helios.logger import configure_logging, get_logger
 
 from datetime import datetime, timezone
 from numpydantic import NDArray
@@ -317,6 +317,16 @@ class Survey(Model, cpp_class=_helios.Survey):
                 return measurements, trajectories
 
             if output_settings.format == OutputFormat.LASPY:
+                # add check for classification values to be in range 0-255, otherwise set to 1 (Unclassified)
+                classification = measurements["classification"]
+                not_in_range = (classification < 0) | (classification > 255)
+                if not_in_range.any():
+                    get_logger().warning(
+                        f"{int(not_in_range.sum())} points have a classification "
+                        "outside 0-255, which does not fit the LAS classification "
+                        "field. They are written with classification 1."
+                    )
+
                 header = laspy.LasHeader(version="1.4", point_format=6)
                 header.add_extra_dims(
                     [
@@ -337,7 +347,9 @@ class Survey(Model, cpp_class=_helios.Survey):
                 las.return_number = measurements["return_number"]
                 las.number_of_returns = measurements["number_of_returns"]
                 las.gps_time = measurements["gps_time"]
-                las.classification = measurements["classification"]
+                las.classification = np.where(
+                    not_in_range, 1, measurements["classification"]
+                ).astype(np.uint8)
                 las.echo_width = measurements["echo_width"]
                 las.fullwaveIndex = measurements["fullwave_index"]
                 las.hitObjectId = measurements["hit_object_id"]
