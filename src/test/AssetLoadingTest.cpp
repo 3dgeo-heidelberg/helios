@@ -1,10 +1,12 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
 #include <filesystem>
 #include <fstream>
 #undef WARN
 #undef INFO
+#include <HeliosException.h>
 #include <logger_core.hpp>
 
 #include <FastSAHKDTreeFactory.h>
@@ -45,15 +47,28 @@ TEST_CASE("XML attributes retain their types and defaults", "[assetloading]")
   REQUIRE(XmlUtils::getAttributeCast<std::string>(element, "name", "") ==
           "scanner");
 
-  std::string const attribute = GENERATE("missing", "invalid");
-  REQUIRE_FALSE(XmlUtils::getAttributeCast<bool>(element, attribute, false));
-  REQUIRE(XmlUtils::getAttributeCast<int>(element, attribute, 0) == 0);
-  REQUIRE(XmlUtils::getAttributeCast<float>(element, attribute, 2.5f) == 2.5f);
-  REQUIRE(XmlUtils::getAttributeCast<double>(element, attribute, 3.5) == 3.5);
+  REQUIRE_FALSE(XmlUtils::getAttributeCast<bool>(element, "missing", false));
+  REQUIRE(XmlUtils::getAttributeCast<int>(element, "missing", 0) == 0);
+  REQUIRE(XmlUtils::getAttributeCast<float>(element, "missing", 2.5f) == 2.5f);
+  REQUIRE(XmlUtils::getAttributeCast<double>(element, "missing", 3.5) == 3.5);
   REQUIRE(XmlUtils::getAttributeCast<std::string>(element, "missing", "") ==
           "");
   REQUIRE(XmlUtils::getAttributeCast<std::string>(element, "missing", "z") ==
           "z");
+
+  // Invalid attributes are user errors: they must throw
+  REQUIRE_THROWS_AS(XmlUtils::getAttributeCast<bool>(element, "invalid", false),
+                    HeliosException);
+  REQUIRE_THROWS_AS(XmlUtils::getAttributeCast<int>(element, "invalid", 0),
+                    HeliosException);
+  REQUIRE_THROWS_AS(XmlUtils::getAttributeCast<float>(element, "invalid", 2.5f),
+                    HeliosException);
+  REQUIRE_THROWS_WITH(
+    XmlUtils::getAttributeCast<double>(element, "invalid", 3.5),
+    Catch::Matchers::ContainsSubstring(
+      "Invalid value 'invalid' for attribute 'invalid' of <asset> at line 1"));
+  REQUIRE_THROWS_AS(XmlUtils::getAttributeCast<int>(element, "scale", 0),
+                    HeliosException);
 }
 
 TEST_CASE("XML filter parameters retain their variant alternatives",
