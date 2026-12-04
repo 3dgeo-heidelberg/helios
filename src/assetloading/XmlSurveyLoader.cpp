@@ -234,7 +234,6 @@ XmlSurveyLoader::loadSurveyCore(tinyxml2::XMLElement* surveyNode,
   if (survey->scanner == nullptr) {
     std::stringstream ss;
     ss << "ERROR: Cannot load scanner from location: " << scannerAssetLocation;
-    LOG_ERR(ss.str());
     throw HeliosException(ss.str());
   }
 
@@ -248,7 +247,6 @@ XmlSurveyLoader::loadSurveyCore(tinyxml2::XMLElement* surveyNode,
     std::stringstream ss;
     ss << "ERROR: Cannot load platform from location: "
        << platformAssetLocation;
-    LOG_ERR(ss.str());
     throw HeliosException(ss.str());
   }
   // Load fullwave form
@@ -368,8 +366,6 @@ XmlSurveyLoader::loadLegs(tinyxml2::XMLElement* legNodes,
     if (trajInterp != nullptr) {
       // Validate leg
       if (leg->mTrajectorySettings == nullptr) {
-        LOG_ERR("XmlSurveyLoader::loadLegs failed because a leg without "
-                "trajectory settings could not be interpolated");
         throw HeliosException(
           "XmlSurveyLoader::loadLegs failed because a leg without "
           "trajectory settings could not be interpolated");
@@ -595,7 +591,6 @@ XmlSurveyLoader::validateSurvey(std::shared_ptr<Survey> survey)
         << "Please update either the requested scanning "
         << "frequency (potentially via the requested scan resolution) "
         << "or the scanner specification.";
-      LOG_ERR(s.str());
       throw HeliosException(s.str());
     }
     // Check scanFreq_Hz is not above the maximum threshold
@@ -612,7 +607,6 @@ XmlSurveyLoader::validateSurvey(std::shared_ptr<Survey> survey)
         << "Please update either the requested scanning "
         << "frequency (potentially via the requested scan resolution) "
         << "or the scanner specification.";
-      LOG_ERR(s.str());
       throw HeliosException(s.str());
     }
   }

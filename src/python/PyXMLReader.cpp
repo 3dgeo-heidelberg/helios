@@ -135,7 +135,8 @@ readScenePartFromXml(std::string filePath,
 
   tinyxml2::XMLElement* root = doc.FirstChildElement("document");
   if (!root) {
-    throw HeliosException("Invalid XML structure: Missing <document> root");
+    throw HeliosException("Invalid XML structure in '" + filePath +
+                          "': Missing <document> root element");
   }
 
   tinyxml2::XMLElement* scene = root->FirstChildElement("scene");
@@ -156,7 +157,7 @@ readScenePartFromXml(std::string filePath,
 
       if (part->QueryIntAttribute("id", &parsedId) != tinyxml2::XML_SUCCESS) {
         throw HeliosException("Invalid scene part ID: '" + std::string(partId) +
-                              "'.");
+                              "'in'" + filePath + "'.");
       }
       if (parsedId == id) {
         finalId = partId;
@@ -173,15 +174,17 @@ readScenePartFromXml(std::string filePath,
 
   if (part == nullptr || finalId.empty()) {
     throw HeliosException("No scene part found with id " + std::to_string(id) +
-                          ".");
+                          " in '" + filePath + "'.");
   }
   XmlSceneLoader xmlSceneLoader(assetsPath);
 
   std::shared_ptr<ScenePart> scenePart = xmlSceneLoader.loadFilters(part);
   scenePart->mId = finalId;
   if (scenePart->mPrimitives.empty()) {
-    throw HeliosException("Scene part with id '" + finalId +
-                          "' contains no primitives.");
+    throw HeliosException("Scene part with id '" + finalId + "' in '" +
+                          filePath +
+                          "'"
+                          " contains no primitives.");
   }
   // For all primitives, set reference to their scene part and transform:
   ScenePart::computeTransformations(scenePart);

@@ -50,6 +50,7 @@ SpectralLibrary::readFileAster(fs::path path)
     float prevReflectance = 0;
     std::string line;
     bool reflectanceFound = false;
+    bool sampleRead = false;
 
     // Skip the header
     for (int i = 0; i < 26; i++) {
@@ -62,6 +63,7 @@ SpectralLibrary::readFileAster(fs::path path)
       wavelength = boost::lexical_cast<float>(values.at(0));
       boost::trim_right(values.at(1));
       reflectance = boost::lexical_cast<float>(values.at(1));
+      sampleRead = true;
 
       if (wavelength < wavelength_um) {
         prevWavelength = wavelength;
@@ -78,9 +80,15 @@ SpectralLibrary::readFileAster(fs::path path)
     ins.close();
 
     if (!reflectanceFound) {
-      LOG_WARN("No usable reflectance value found in spectral file '" +
-               path.string() + "'.");
-      return;
+      if (!sampleRead) {
+        LOG_WARN("Spectral file '" + path.string() +
+                 "' is empty or has no usable data.");
+        return;
+      }
+
+      LOG_WARN("Wavelength " + std::to_string(wavelength_um) +
+               " um is outside the range of spectral file '" + path.string() +
+               "'; using last available reflectance value.");
     }
 
     std::string file = path.filename().string();
@@ -136,9 +144,9 @@ SpectralLibrary::setReflectances(Scene* scene)
       defaultReflectance; // otherwise, set the default reflectance
 
     if (prim->material->spectra.empty()) {
-      const std::string& materialKey = prim->material->matFilePath.empty()
-                                         ? prim->material->name
-                                         : prim->material->matFilePath;
+      // One warning per material
+      const std::string& materialKey =
+        prim->material->matFilePath + "#" + prim->material->name;
 
       if (materialsWithoutSpectra.insert(materialKey).second) {
         LOG_WARN("Material '" + prim->material->name + "' (" +
