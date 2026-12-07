@@ -1114,7 +1114,8 @@ def dji_zenmuse_l2_repetitive() -> Scanner:
                 ),
                 beam_divergence_x=0.2 * units.mrad * FWHM_TO_1_OVER_E2,
                 beam_divergence_y=0.6 * units.mrad * FWHM_TO_1_OVER_E2,
-                # pulse length not known
+                # pulse_length not known, this is an estimate
+                pulse_length=10 * units.ns,
                 wavelength=wavelength,
                 max_returns=5,
                 detector=Detector(
@@ -1177,7 +1178,8 @@ def dji_zenmuse_l2_non_repetitive() -> Scanner:
                 ),
                 beam_divergence_x=0.2 * units.mrad * FWHM_TO_1_OVER_E2,
                 beam_divergence_y=0.6 * units.mrad * FWHM_TO_1_OVER_E2,
-                # pulse length not known
+                # pulse_length not known, this is an estimate
+                pulse_length=10 * units.ns,
                 wavelength=wavelength,
                 max_returns=5,
                 detector=Detector(
@@ -1557,7 +1559,8 @@ def _livox_avia_non_repetitive(mount_rotations: tuple) -> Scanner:
                 ),
                 beam_divergence_x=0.03 * units.deg * FWHM_TO_1_OVER_E2,
                 beam_divergence_y=0.28 * units.deg * FWHM_TO_1_OVER_E2,
-                # pulse_length not known
+                # pulse_length not known, this is an estimate
+                pulse_length=10 * units.ns,
                 wavelength=905 * units.nm,
                 max_returns=3,
                 detector=Detector(
