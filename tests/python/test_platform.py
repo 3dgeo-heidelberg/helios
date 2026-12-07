@@ -456,6 +456,9 @@ def run_interpolated_survey(
     scanner_settings = ScannerSettings(
         is_active=True,
         pulse_frequency=10_000 * units.Hz,
+        # Pinned so the regression signature does not depend on the scanner's
+        # scan_angle_effective_max (riegl_lms_q560 changed from 22.5 to 30 deg).
+        scan_angle=22.5 * units.deg,
         scan_frequency=20 * units.Hz,
         trajectory_time_interval=0.01,
     )

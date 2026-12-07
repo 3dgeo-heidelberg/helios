@@ -4,7 +4,7 @@ Full waveform and intensity modelling
 
 
 Radiometry calculation API
--------------------------
+--------------------------
 
 ``EnergyModel`` and scanner calculation methods use incidence cosine and ranges in metres. ``computeReceivedPower`` and ``computeEmittedPower`` return watts. ``computePowerRatio`` returns received power divided by whole-beam emitted peak power, including the absolute subray share. ``computeTargetArea`` returns the transverse subray patch area in square metres. Python exposes the corresponding snake_case names and keyword arguments::
 
@@ -26,16 +26,16 @@ HELIOS++ supports simulation of full waveform data by simulating a laser beam co
 Beam divergence
 ^^^^^^^^^^^^^^^
 
-The scanner XML attributes ``beamDivergenceX_rad`` and ``beamDivergenceY_rad`` define full-angle divergences at the Gaussian 1/e² intensity boundary. At zero beam rotation, the axes are emitter-local right and up. HELIOS uses local forward as the propagation axis. Emitter orientation rotates the ellipse with the beam.
+The scanner parameters ``beam_divergence_x`` and ``beam_divergence_y`` (XML: ``beamDivergenceX_rad`` and ``beamDivergenceY_rad``) define full-angle divergences at the Gaussian 1/e² intensity boundary. At zero beam rotation, the axes are emitter-local right and up. HELIOS uses local forward as the propagation axis. Emitter orientation rotates the ellipse with the beam.
 
-``beamDivergence_rad`` remains circular shorthand. At each scanner or channel:
+``beam_divergence`` (XML: ``beamDivergence_rad``) remains circular shorthand. At each scanner or channel:
 
-* No divergence attributes: inherit the parent pair (root default: 0.0003 rad on both axes).
+* No divergence given: in XML, inherit the parent pair; otherwise use the default of 0.0003 rad on both axes.
 * One axis alone: use that value for both axes.
 * Two axes: use the explicit pair.
 * Scalar plus axes: use the scalar for both, then override the explicitly supplied axes.
 
-For example::
+For example, in XML::
 
    <scanner ... beamDivergenceX_rad="0.0003" beamDivergenceY_rad="0.0006">
      <channels>
@@ -44,7 +44,7 @@ For example::
      </channels>
    </scanner>
 
-In Python, configure divergence before running a simulation::
+In Python, the divergences of an existing ``Scanner`` instance can be changed before running a simulation::
 
    scanner.set_beam_divergences("0.03 deg", "0.06 deg", index=1)
    scanner.beam_divergence_x = 0.0003  # changes only X, channel 0
@@ -58,7 +58,7 @@ Both divergences must be finite and strictly between zero and pi radians. Setter
 Beam footprint rotation
 ^^^^^^^^^^^^^^^^^^^^^^^
 
-Set ``beamRotation_deg`` on a scanner or channel to rotate the footprint and its Gaussian power distribution around local forward. The default is zero. Channels inherit the scanner value unless they override it::
+Set ``beam_rotation`` (XML: ``beamRotation_deg``) on a scanner or channel to rotate the footprint and its Gaussian power distribution around local forward. The default is zero. In XML, channels inherit the scanner value unless they override it::
 
    <scanner ... beamDivergenceX_rad="0.0003" beamDivergenceY_rad="0.0006"
                 beamRotation_deg="45">
@@ -110,45 +110,45 @@ The tracer starts each ray where it crosses the emitter plane. Return ranges and
 Subray quantification
 ^^^^^^^^^^^^^^^^^^^^^
 
-The quality of the simulation can be adjusted by the ``beamSampleQuality`` attribute of the ``<FWFSettings [...]/>`` tag in the survey XML. If no information is given there, the scanner definition may have a set of ``FWFSettings`` instead. If this is also not present, hardcoded default values are used, as shown in the following table:
+The quality of the simulation can be adjusted by the full waveform settings, in particular ``beam_sample_quality`` (XML: ``beamSampleQuality``). In Python, they are given as ``FullWaveformSettings`` to the survey (``Survey(full_waveform_settings=...)``) and applied to all channels of the scanner. In XML, they are given in the ``<FWFSettings [...]/>`` tag of the survey XML. If no information is given there, default values are used, as shown in the following table:
 
 .. list-table:: HELIOS++ Pulse Sampling and Timing Parameters
    :widths: 25 20 55
    :header-rows: 1
 
-   * - **Attribute**
+   * - **Python (XML)**
      - **Default Value**
      - **Comment**
 
-   * - ``beamSamplingMethod``
+   * - ``beam_sampling_method`` (``beamSamplingMethod``)
      - polar
      - Sampling geometry: ``polar`` or ``cartesian``.
 
-   * - ``beamSampleQuality``
+   * - ``beam_sample_quality`` (``beamSampleQuality``)
      - 3
      - Polar: 3 rings, 19 rays. Cartesian: 5 by 5 cells, 25 rays.
 
-   * - ``beamSamplingFactor``
+   * - ``beam_sampling_factor`` (``beamSamplingFactor``)
      - 2
      - Normalized radial cutoff (polar) or per-axis cutoff (Cartesian).
 
-   * - ``sampleSpacing_ns``
-     - 0.25
-     - Fixed temporal sample spacing in nanoseconds.
+   * - ``sample_spacing`` (``sampleSpacing_ns``)
+     - 0.25 ns
+     - Fixed temporal sample spacing.
 
-   * - ``maxRecordingSpan_ns``
-     - 0
-     - Maximum recording duration in nanoseconds from its first sample; zero means unlimited.
+   * - ``max_recording_span`` (``maxRecordingSpan_ns``)
+     - 0 ns
+     - Maximum recording duration from its first sample; zero means unlimited.
 
-   * - ``peakWindow_ns``
-     - 1
-     - Peak validation neighborhood in nanoseconds; at least twice the sample spacing.
+   * - ``peak_window`` (``peakWindow_ns``)
+     - 1 ns
+     - Peak validation neighborhood; at least twice the sample spacing.
 
-   * - ``pulseShape``
+   * - ``pulse_shape`` (``pulseShape``)
      - gamma
      - Unit-peak shape: ``gamma`` or ``gaussian`` in XML; Python/YAML also support ``sampled``.
 
-   * - ``recordingTailTolerance``
+   * - ``recording_tail_tolerance`` (``recordingTailTolerance``)
      - 0.0001
      - Relative unit-peak amplitude for automatic recording bounds only.
 
@@ -261,9 +261,44 @@ For cell bounds :math:`[u_0,u_1]\times[v_0,v_1]`, the power share and transverse
 The Cartesian cutoff is rectangular, while the polar cutoff is elliptical. Their captured power fractions are respectively
 :math:`\operatorname{erf}(\sqrt2c)^2` and :math:`1-\exp(-2c^2)`. Shares are fractions of the whole Gaussian and are never renormalized to sum to one. Equal quality settings imply different ray counts and computational costs.
 
+Strongly elliptical footprints
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Both sampling methods space the subrays uniformly in normalized coordinates.
+For a strongly elliptical footprint, the subrays are therefore spaced much further apart along the major axis of the ellipse than along the minor axis.
+An example is the Livox Avia (also used for the DJI Zenmuse L1), whose beam divergences differ by a factor of about 9.
+If such a footprint hits a slanted surface and is elongated along its major axis, neighboring subrays may return at clearly different ranges.
+The summed waveform then breaks up into several peaks instead of a single broadened peak, and a single surface may produce several returns.
+
+The following full waveform settings of the survey can help to avoid this:
+
+* A higher ``beam_sample_quality``, which places the subrays more densely, at a higher computational cost.
+* A lower ``beam_sampling_factor`` (e.g., 1.0), which restricts the subrays to the inner part of the footprint. The subrays then carry a smaller fraction of the emitted power (see above).
+* The ``gaussian`` pulse shape (``pulse_shape="gaussian"``), whose returns from neighboring subrays merge more easily into a single peak.
+* A larger ``peak_window``, which merges nearby maxima into one return. This also reduces the ability to separate nearby targets.
+
+.. _pulse_amplitude:
+
+Pulse amplitude
+---------------
+
+``pulse_amplitude`` (XML: ``pulseAmplitude_W``) is the effective peak optical power of the **entire emitted beam** before footprint truncation.
+The default of 1 W is a reference amplitude, not a scanner specification.
+Supply or calibrate the value for the operating conditions; HELIOS++ does not infer it from the average power, pulse frequency or pulse length given in data sheets.
+
+Each subray receives a fixed fraction of this power (see :ref:`amplitude_evaluation`).
+The sum of these fractions depends only on ``beam_sampling_factor``, not on the number of subrays, so changing ``beam_sample_quality`` does not change the total emitted power.
+
+In XML, the channels of a multi-channel scanner inherit the scanner value unless they override it; in Python, each channel sets its own value.
+Values must be finite and nonnegative; with zero, no returns are detected.
+
+**Migration:** earlier versions used ``averagePower_w`` (Python: ``average_power``), which has been removed; scanner XMLs that still contain it are rejected with an error.
+To reproduce a legacy waveform, set ``pulse_amplitude`` to the old value multiplied by :math:`4/e^2`.
+The predefined scanners are already converted; e.g., a former value of 4 W becomes ``16.0 / math.exp(2)``, as in the RIEGL VZ-600i example in :doc:`scanners_platforms`.
+
 .. _amplitude_evaluation:
 
-Amplitude Evaluation
+Amplitude evaluation
 --------------------
 
 For each subray, the returned waveform is computed by intersecting the ray with the scene. If a hit occurs, the ray does not propagate further.
@@ -308,7 +343,7 @@ Pulse shapes in range coordinates
 
 The implementation uses the abstract ``PulseShape`` interface with ``GammaPulse``, ``GaussianPulse``, and ``SampledPulse`` implementations. Each scanning device holds an immutable prepared pulse selected by the factory. Waveform assembly uses the same interface for all shapes.
 
-Reconstruction and peak extraction use metres. The scanner's ``pulseLength_ns`` remains a temporal FWHM specification and is converted once using :math:`x=ct/2`. Subray returns retain their exact geometric ranges :math:`r_i` and dimensionless received/whole-beam peak-power ratios :math:`A_i`.
+Reconstruction and peak extraction use metres. The scanner's ``pulse_length`` (XML: ``pulseLength_ns``) remains a temporal FWHM specification and is converted once using :math:`x=ct/2`. Subray returns retain their exact geometric ranges :math:`r_i` and dimensionless received/whole-beam peak-power ratios :math:`A_i`.
 
 The default gamma pulse is
 
@@ -332,16 +367,16 @@ The Gaussian is centered at zero and retains its negative-offset tail. Both shap
    :align: center
 
 Calculating the detector signal
-------------------------------
+-------------------------------
 
 At each range sample :math:`x_k`, HELIOS++ directly evaluates
 
 .. math::
    S(x_k)=P_0\sum_i A_i g(x_k-r_i).
 
-For gamma, automatic bounds extend from the nearest return minus :math:`2\rho` to the furthest return plus the falling-flank tolerance crossing minus :math:`2\rho`. For Gaussian, the pulse-relative bounds are :math:`\pm\sigma_r\sqrt{-2\ln\epsilon}`, where :math:`\epsilon` is ``recordingTailTolerance`` (default ``1e-4``), the pulse amplitude relative to its peak at the recording bounds. These bounds are combined with the nearest and furthest return. The tolerance controls the recording interval, not an absolute error bound for the summed signal.
+For gamma, automatic bounds extend from the nearest return minus :math:`2\rho` to the furthest return plus the falling-flank tolerance crossing minus :math:`2\rho`. For Gaussian, the pulse-relative bounds are :math:`\pm\sigma_r\sqrt{-2\ln\epsilon}`, where :math:`\epsilon` is ``recording_tail_tolerance`` (XML: ``recordingTailTolerance``, default ``1e-4``), the pulse amplitude relative to its peak at the recording bounds. These bounds are combined with the nearest and furthest return. The tolerance controls the recording interval, not an absolute error bound for the summed signal.
 
-The grid starts at the nearest return plus the pulse's lower recording bound, without rounding this origin to a multiple of the sample spacing. For gamma pulses this is exactly the nearest return; Gaussian and sampled pulses retain any leading flank before their reference. The upper bound rounds outwards to a grid point relative to this origin. Translating all returns translates the grid by the same amount. ``maxRecordingSpan_ns``, if positive, caps the interval from its first sample without including a sample beyond the cap. Distant returns increase sample count and memory, never the sample spacing. Allocation/index overflow raises an error rather than silently reducing resolution.
+The grid starts at the nearest return plus the pulse's lower recording bound, without rounding this origin to a multiple of the sample spacing. For gamma pulses this is exactly the nearest return; Gaussian and sampled pulses retain any leading flank before their reference. The upper bound rounds outwards to a grid point relative to this origin. Translating all returns translates the grid by the same amount. ``max_recording_span`` (XML: ``maxRecordingSpan_ns``), if positive, caps the interval from its first sample without including a sample beyond the cap. Distant returns increase sample count and memory, never the sample spacing. Allocation/index overflow raises an error rather than silently reducing resolution.
 
 
 .. figure:: img/onevpeak.png
@@ -350,7 +385,7 @@ The grid starts at the nearest return plus the pulse's lower recording bound, wi
    :align: center
 
 Peak extraction and timing reference
------------------------------------
+------------------------------------
 
 The existing neighborhood and amplitude-threshold checks operate on the summed samples. A detected peak at range x produces range x before measurement-error processing. All pulse models are peak-centered; no subsequent offset correction is applied.
 
@@ -373,11 +408,11 @@ Python uses ``sample_spacing``, ``peak_window``, ``max_recording_span``,
        recording_tail_tolerance=1e-4,
    )
 
-The old ``prepare_discretization``, template-array, sample-count, peak-index, and ``calc_time_propagation`` APIs are removed. Use ``prepare_pulse``, ``get_pulse_model`` (evaluation and recording bounds), and ``recording_grid`` instead. The historical ``receivedEnergyMin_W`` setting still compares directly with legacy intensity samples. Its unit naming is not changed in this refactor.
+The old ``prepare_discretization``, template-array, sample-count, peak-index, and ``calc_time_propagation`` APIs are removed. Use ``prepare_pulse``, ``get_pulse_model`` (evaluation and recording bounds), and ``recording_grid`` instead. The historical ``received_energy_min`` (XML: ``receivedEnergyMin_W``) setting still compares directly with legacy intensity samples. Its unit naming is not changed in this refactor.
 
 
 Sampled pulse shapes in Python and YAML
---------------------------------------
+---------------------------------------
 
 Custom pulses are supplied as relative time coordinates and nonnegative amplitudes::
 
@@ -404,7 +439,7 @@ Low-level ``SampledPulse`` constructor coordinates are explicitly named ``offset
 Echo width determination
 ------------------------
 
-If the command line parameter ``--calcEchoWidth`` was provided, a Gaussian curve is fitted to the waveform. This is an optional Gaussian-fit estimate, which may not describe asymmetric or custom pulse shapes accurately. The existing fitter reports the width parameter of ``exp(-((x-centre)/width)^2)``, equal to sqrt(2) times the Gaussian standard deviation. As shown in the following figure, the maximum of the Gaussian does not align with the maximum of the pulse shape. The detected sample maximum,  determines range. The fitted Gaussian centre does not replace it. For an isolated ideal return, sampling uncertainty is bounded by one sample spacing (about 3.75 cm at the default). The fitted sample-index width is converted to metres. The reported ``echo_width`` retains nanoseconds through conversion with :math:`2/c`.
+If the command line parameter ``--calcEchoWidth`` was provided (CLI only; not yet available in the high-level Python API), a Gaussian curve is fitted to the waveform. This is an optional Gaussian-fit estimate, which may not describe asymmetric or custom pulse shapes accurately. The existing fitter reports the width parameter of ``exp(-((x-centre)/width)^2)``, equal to sqrt(2) times the Gaussian standard deviation. As shown in the following figure, the maximum of the Gaussian does not align with the maximum of the pulse shape. The detected sample maximum,  determines range. The fitted Gaussian centre does not replace it. For an isolated ideal return, sampling uncertainty is bounded by one sample spacing (about 3.75 cm at the default). The fitted sample-index width is converted to metres. The reported ``echo_width`` retains nanoseconds through conversion with :math:`2/c`.
 
 .. figure:: img/echo_width.png
     :alt: 
@@ -413,7 +448,7 @@ If the command line parameter ``--calcEchoWidth`` was provided, a Gaussian curve
 .. _intensity-modelling:
 
 Intensity modelling
---------------------
+-------------------
 
 The laser return intensity values are calculated using the laser radar equation.
 
@@ -430,27 +465,27 @@ Currently, for its calculation HELIOS++ takes the following factors into account
 
    * - Pulse amplitude
      - Whole-beam peak optical power before footprint truncation (watts)
-     - User: ``pulseAmplitude_W`` in **scanner XML**
+     - Scanner: ``pulse_amplitude`` (XML: ``pulseAmplitude_W``)
      - 1.0 W (reference amplitude)
 
    * - Aperture size
      - Receiver aperture diameter (meters)
-     - User: ``receiverDiameter_m`` in **scanner XML**
+     - Scanner: ``receiver_diameter`` (XML: ``receiverDiameter_m``)
      - 0.15 m
 
    * - Atmosphere transmission
      - Visibility (km)
-     - User: ``atmosphericVisibility_km`` in **scanner XML**
+     - Scanner: ``atmospheric_visibility`` (XML: ``atmosphericVisibility_km``)
      - 23.0 km
 
    * - System transmission
      - Energy passed after system inefficiency (dimensionless)
-     - User: ``opticalEfficiency`` in **scanner XML**
+     - Scanner: ``optical_efficiency`` (XML: ``opticalEfficiency``)
      - 0.99
 
    * - Beam divergence
      - Increase of the beam diameter with increasing range (radians)
-     - User: ``beamDivergenceX_rad`` / ``beamDivergenceY_rad`` (or circular ``beamDivergence_rad``) in **scanner XML**
+     - Scanner: ``beam_divergence_x`` / ``beam_divergence_y`` or circular ``beam_divergence`` (XML: ``beamDivergenceX_rad`` / ``beamDivergenceY_rad`` or ``beamDivergence_rad``)
      - 0.0003 rad
 
    * - Range
@@ -494,7 +529,7 @@ HELIOS++ supports two ways of defining materials:
 
 Further explanations can be found here:
 
-- Python API: `Scene - Material properties <scene.ipynb#Material-properties>`_
+- Python API: :ref:`Scene - Material properties </scene.ipynb#Material-properties>`
 - Legacy XML definitions: :ref:`materials_cli`
 
 The default material, in case no material file is provided, looks like this:
@@ -520,7 +555,7 @@ The following HELIOS-specific parameters that can be added to material files by 
 * ``helios_reflectance``: This parameter specifies the reflectance of the target surface, e.g. ``helios_reflectance 0.708``. (default: 0.5)
 * ``helios_spectra``: Instead of setting reflectance values of the materials by hand, they can be retrieved from the ECOSTRESS spectral library (formally ASTER spectral library). For each material, this library provides a file specifying its reflectance for different wavelengths in range [0, 100]. HELIOS includes a small set of these spectra in the ``python/helios/data/spectra`` folder, such as asphalt, grass, wood or gray and red shingles. More spectra can be downloaded from NASA's JPL or users can add their own spectra (resulting from spectrometer measurements). The spectra files contained in any asset directory can be referenced by their name, e.g. ``helios_spectra grass``. Now HELIOS++ will select the appropriate reflectance for the material given the wavelength of the laser. If the selected wavelength is not specified in the library (as they are discrete values) the reflectance will be interpolated. If no spectra or reflectance is specified in the .mtl, the reflectance will be set to the default and a warning will be displayed.
 * ``helios_classification``: This parameter can be used to assign a classification to different sceneparts, e.g., according the ASPRS Standard (see LAS Specification p. 11), e.g. ``helios_classification 2`` for the ground. This classification will appear as an attribute of the respective simulated point reflected from that scenepart. (default: 0)
-* ``helios_isGround``: Boolean parameter, which can have either values "false"/"0" or "true"/"1". If set to "true", geometries with this material are considered ground. This information is used for the ``onGround`` parameters, which can be used to translate sceneparts and platforms. (default: "true")
+* ``helios_isGround``: Boolean parameter, which can have either values "false"/"0" or "true"/"1". If set to "true", geometries with this material are considered ground. This information is used for the ``force_on_ground`` / ``onGround`` parameters, which can be used to translate sceneparts and platforms. (default: "true")
 
 .. _heliospp_intensity_model:
 
@@ -576,13 +611,6 @@ HELIOS++ intensity is based on Phong's Bidirectional Reflectance Distribution Fu
 
    The approximation is applied for wavelengths from 0.5 to 2.0 micrometres, including both endpoints. Outside this range, HELIOS logs a warning and assumes zero extinction (unit atmospheric transmission).
 
-References
-----------
-
-.. bibliography:: refs.bib
-   :style: apa_recent
-   :filter: docname in docnames
-
 
 Explicit lidar material properties
 ----------------------------------
@@ -609,8 +637,16 @@ Surface scattering uses Lafortune and Willems (1994), *Using the Modified Phong 
 uses percentages. Defaults are 0.5 reflectance, zero ks, and exponent 10. Regenerate old serialized documents and binary scenes (version 2).
 
 Per-return evaluation cutoff
----------------------------
+----------------------------
 
 ``evaluationTailTolerance`` (Python: ``evaluation_tail_tolerance``) defaults to ``1e-4`` and accepts finite values in [0, 1). Each analytic return is evaluated only within its peak-relative tolerance bounds. Zero restores untruncated analytic evaluation. Sampled pulses always use their exact finite support. This setting does not change the recording grid or ``recordingTailTolerance``.
 Fractional-bin alignment and analytic values inside the interval are preserved. For nonnegative return weights, omitted waveform amplitude is bounded by the tolerance times the sum of weights, including the final amplitude scale. This is not a relative-error bound on the combined waveform. Weak returns near strong ones or detection thresholds may change. Dense waveform allocation is
 unchanged.
+
+
+References
+----------
+
+.. bibliography:: refs.bib
+   :style: apa_recent
+   :filter: docname in docnames

@@ -342,12 +342,15 @@ def test_survey_add_leg_resolves_scanner_pulse_frequency_when_not_provided():
 class WarmupTestCase:
     scanner_name: str
     settings: dict
+    # Scale of the 100 m test box (walls at +-50 m * box_scale); increase it for
+    # scanners whose minimum range exceeds the default distances.
+    box_scale: float = 1.0
 
 
 TEST_CASES = [
     pytest.param(
         WarmupTestCase(
-            scanner_name="riegl_vq_880g",
+            scanner_name="riegl_vq_880gii_green",
             settings=dict(
                 pulse_frequency=100000,
                 scan_angle="18 deg",
@@ -357,7 +360,7 @@ TEST_CASES = [
                 rotation_stop_angle="10 deg",
             ),
         ),
-        id="riegl_vq_880g",
+        id="riegl_vq_880gii_green",
     ),
     pytest.param(
         WarmupTestCase(
@@ -373,7 +376,7 @@ TEST_CASES = [
     ),
     pytest.param(
         WarmupTestCase(
-            scanner_name="optech_2033",
+            scanner_name="optech_3100",
             settings=dict(
                 pulse_frequency=100000,
                 scan_angle="15 deg",
@@ -382,8 +385,9 @@ TEST_CASES = [
                 rotation_start_angle="0 deg",
                 rotation_stop_angle="10 deg",
             ),
+            box_scale=3.0,  # range_min is 80 m; walls/floor at ~150 m
         ),
-        id="optech_2033",
+        id="optech_3100",
     ),
     pytest.param(
         WarmupTestCase(
@@ -405,7 +409,9 @@ TEST_CASES = [
 
 @pytest.mark.parametrize("case", TEST_CASES)
 def test_optics_warmup_phase(case):
-    box1 = ScenePart.from_obj("data/sceneparts/basic/box/box100.obj")
+    box1 = ScenePart.from_obj("data/sceneparts/basic/box/box100.obj").scale(
+        case.box_scale
+    )
     scene1 = StaticScene([box1])
     scanner1 = scanner_from_name(case.scanner_name)
     platform1 = tripod()
@@ -422,7 +428,9 @@ def test_optics_warmup_phase(case):
     )
     survey1.add_leg(scanner_settings=scan_set1, platform_settings=plat_set1)
 
-    box2 = ScenePart.from_obj("data/sceneparts/basic/box/box100.obj")
+    box2 = ScenePart.from_obj("data/sceneparts/basic/box/box100.obj").scale(
+        case.box_scale
+    )
     scene2 = StaticScene([box2])
     scanner2 = scanner_from_name(case.scanner_name)
     platform2 = tripod()
@@ -569,8 +577,8 @@ def test_channel_xml_divergence_is_independent(tmp_path):
     xml = (
         source.read_text()
         .replace(
-            '<channel id="0" wavelength_nm = "532">',
-            '<channel id="0" wavelength_nm = "532" beamDivergence_rad="0.0001">',
+            '<channel id="0" wavelength_nm = "1064">',
+            '<channel id="0" wavelength_nm = "1064" beamDivergence_rad="0.0001">',
         )
         .replace(
             '<channel id="1" wavelength_nm = "1064">',
