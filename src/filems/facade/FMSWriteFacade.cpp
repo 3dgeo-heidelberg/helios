@@ -367,4 +367,24 @@ FMSWriteFacade::setPulseWriterZipOutput(bool const zipOutput)
   pw->setZipOutput(zipOutput);
 }
 
+bool
+FMSWriteFacade::isMeasurementWriterWriteHitObjectClass() const
+{
+  // Check it is possible to do the operation
+  validateMeasurementWriter(
+    "FMSWriteFacade::isMeasurementWriterWriteHitObjectClass",
+    "could not get MeasurementWriter write hit object class flag");
+  return mw->isWriteHitObjectClass();
+}
+
+void
+FMSWriteFacade::setMeasurementWriterWriteHitObjectClass(
+  bool const writeHitObjectClass)
+{
+  validateMeasurementWriter(
+    "FMSWriteFacade::setMeasurementWriterWriteHitObjectClass",
+    "could not set MeasurementWriter write hit object class flag");
+  mw->setWriteHitObjectClass(writeHitObjectClass);
+}
+
 }

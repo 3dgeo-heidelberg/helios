@@ -63,14 +63,14 @@ public:
     }
     // Build and return the multi vectorial writer
     return SyncFileMeasurementWriterFactory::makeMultiVectorialWriter(
-      type,            // Writer type
-      paths,           // Output path
-      zipOutput,       // Zip flag
-      scaleFactors,    // Scale factor
-      shifts,          // Offset
-      minIntensities,  // Min intensity
-      deltaIntensities // Delta intensity
-    );
+      type,             // Writer type
+      paths,            // Output path
+      zipOutput,        // Zip flag
+      scaleFactors,     // Scale factor
+      shifts,           // Offset
+      minIntensities,   // Min intensity
+      deltaIntensities, // Delta intensity
+      isWriteHitObjectClass());
   }
 };
 

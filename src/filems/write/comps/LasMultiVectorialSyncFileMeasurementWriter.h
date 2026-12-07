@@ -49,6 +49,7 @@ public:
     std::vector<glm::dvec3> const& offset,
     std::vector<double> const& minIntensity,
     std::vector<double> const& deltaIntensity,
+    bool const writeHitObjectClass = false,
     bool const createWriter = true)
     : MultiLasSyncFileWriter<std::vector<Measurement> const&,
                              glm::dvec3 const&>(path,
@@ -57,6 +58,7 @@ public:
                                                 offset,
                                                 minIntensity,
                                                 deltaIntensity,
+                                                writeHitObjectClass,
                                                 createWriter)
   {
     if (createWriter) {
@@ -93,7 +95,8 @@ public:
                                                     lws[i].ewAttrStart,
                                                     lws[i].fwiAttrStart,
                                                     lws[i].hoiAttrStart,
-                                                    lws[i].ampAttrStart));
+                                                    lws[i].ampAttrStart,
+                                                    lws[i].hocAttrStart));
     }
   }
   /**

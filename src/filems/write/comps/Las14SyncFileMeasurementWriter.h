@@ -33,7 +33,8 @@ public:
                                                                          0,
                                                                          0),
                                           double minIntensity = 0.0,
-                                          double deltaIntensity = 1000000.0)
+                                          double deltaIntensity = 1000000.0,
+                                          bool writeHitObjectClass = false)
     : LasSyncFileMeasurementWriter(
         path,
         compress,
@@ -41,6 +42,7 @@ public:
         offset,
         minIntensity,
         deltaIntensity,
+        writeHitObjectClass,
         false // Prevent parent from creating LAS writer
       ) {};
   ~Las14SyncFileMeasurementWriter() override = default;

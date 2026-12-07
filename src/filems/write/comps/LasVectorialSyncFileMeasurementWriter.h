@@ -54,6 +54,7 @@ public:
     glm::dvec3 const offset = glm::dvec3(0, 0, 0),
     double const minIntensity = 0.0,
     double const deltaIntensity = 1000000.0,
+    bool const writeHitObjectClass = false,
     bool const createWriter = true)
     : LasSyncFileWriter<vector<Measurement> const&, glm::dvec3 const&>(
         path,
@@ -62,6 +63,7 @@ public:
         offset,
         minIntensity,
         deltaIntensity,
+        writeHitObjectClass,
         createWriter)
     , lmws(*lw,
            lws.lp,
@@ -73,7 +75,8 @@ public:
            lws.ewAttrStart,
            lws.fwiAttrStart,
            lws.hoiAttrStart,
-           lws.ampAttrStart)
+           lws.ampAttrStart,
+           lws.hocAttrStart)
   {
     // Write strategy
     this->writeStrategy =
