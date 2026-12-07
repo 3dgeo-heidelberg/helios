@@ -201,12 +201,14 @@ class OutputSettings(Model, UpdateableMixin):
     :param write_waveform: Whether to write the waveform data for the points.
     :param write_pulse: Whether to write the pulse data for the points.
     :param las_scale: The scale to use for writing LAS files. Only used if the output format is set to LAS or LAZ.
+    :param write_hit_object_class: Whether to additionally write the classification to a custom uint16 LAS extra bytes field "hitObjectClass" (0-65535). The standard LAS classification field (0-255) is written in any case. Only used if the output format is set to LAS, LAZ or LASPY.
     :type format: OutputFormat
     :type split_by_channel: bool
     :type output_dir: CreatedDirectory
     :type write_waveform: bool
     :type write_pulse: bool
     :type las_scale: Length
+    :type write_hit_object_class: bool
     """
 
     format: OutputFormat = OutputFormat.NPY
@@ -215,6 +217,7 @@ class OutputSettings(Model, UpdateableMixin):
     write_waveform: bool = False
     write_pulse: bool = False
     las_scale: Length = 0.0001
+    write_hit_object_class: bool = False
 
 
 class FullWaveformSettings(Model, cpp_class=_helios.FWFSettings):

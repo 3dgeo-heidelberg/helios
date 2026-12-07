@@ -232,6 +232,7 @@ class Survey(Model, cpp_class=_helios.Survey):
                 output_settings.split_by_channel,
                 self._cpp_object,
             )
+            fms.write.write_hit_object_class = output_settings.write_hit_object_class
 
         live_session = _resolve_live_session(live)
         if live_session is not None:
@@ -320,11 +321,23 @@ class Survey(Model, cpp_class=_helios.Survey):
                 # add check for classification values to be in range 0-255, otherwise set to 1 (Unclassified)
                 classification = measurements["classification"]
                 not_in_range = (classification < 0) | (classification > 255)
-                if not_in_range.any():
+                not_in_range_hit_object_class = (classification < 0) | (
+                    classification > 65535
+                )
+                warning_mask = (
+                    not_in_range_hit_object_class
+                    if output_settings.write_hit_object_class
+                    else not_in_range
+                )
+
+                if warning_mask.any():
+                    field = (
+                        "hitObjectClass field (0-65535)"
+                        if output_settings.write_hit_object_class
+                        else "LAS classification field (0-255)"
+                    )
                     get_logger().warning(
-                        f"{int(not_in_range.sum())} points have a classification "
-                        "outside 0-255, which does not fit the LAS classification "
-                        "field. They are written with classification 1."
+                        f"{int(warning_mask.sum())} measurements have a classification that does not fit the {field}. They will be set to 1 (Unclassified) in the output."
                     )
 
                 header = laspy.LasHeader(version="1.4", point_format=6)
@@ -335,6 +348,10 @@ class Survey(Model, cpp_class=_helios.Survey):
                         laspy.ExtraBytesParams("hitObjectId", "i4"),
                     ]
                 )
+                if output_settings.write_hit_object_class:
+                    header.add_extra_dims(
+                        [laspy.ExtraBytesParams("hitObjectClass", "u2")]
+                    )
                 header.generating_software = "HELIOS++"
 
                 las = laspy.LasData(header)
@@ -350,6 +367,10 @@ class Survey(Model, cpp_class=_helios.Survey):
                 las.classification = np.where(
                     not_in_range, 1, measurements["classification"]
                 ).astype(np.uint8)
+                if output_settings.write_hit_object_class:
+                    las.hitObjectClass = np.where(
+                        not_in_range_hit_object_class, 1, classification
+                    ).astype(np.uint16)
                 las.echo_width = measurements["echo_width"]
                 las.fullwaveIndex = measurements["fullwave_index"]
                 las.hitObjectId = measurements["hit_object_id"]
