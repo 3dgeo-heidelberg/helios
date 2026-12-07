@@ -54,9 +54,12 @@ protected:
    */
   double lasScale = 0.0001;
   /**
-   * @brief Flag specifying if the classification value for unrepresentable points in LAS format must also be written to the hitObjectClass LAS extra attribute
+   * @brief Flag specifying if the classification value for unrepresentable
+   * points in LAS format must also be written to the hitObjectClass LAS extra
+   * attribute
    */
   bool writeHitObjectClass = false;
+
 public:
   // ***  CONSTRUCTION / DESTRUCTION  *** //
   // ************************************ //
