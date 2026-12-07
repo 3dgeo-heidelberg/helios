@@ -257,7 +257,7 @@
             optics              = "risley"
             pulseAmplitude_W    = "2.1653645317858032"
             pulseFreqs_Hz       = "40000"
-            pulseLength_ns      = "4"
+            pulseLength_ns      = "10"
             rangeMin_m          = "1"
             refrIndex1          = "1.7594"
             refrIndex2          = "1.7594"
