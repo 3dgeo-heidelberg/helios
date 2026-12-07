@@ -15,7 +15,6 @@ from helios.validation import (
     validate_xml_file,
 )
 from helios.rotation import Rotation
-from helios.settings import FullWaveformSettings
 from pydantic import Field, NonNegativeInt, PositiveFloat, PositiveInt, validate_call
 from typing import Annotated, Callable
 
@@ -204,11 +203,6 @@ class ScanningDevice(Model, cpp_class=_helios.ScanningDevice):
 
     detector: Detector = Detector()
     head: ScannerHead = ScannerHead()
-    full_waveform: FullWaveformSettings = FullWaveformSettings()
-
-    def _post_set(self, field):
-        if field == "full_waveform" and self.full_waveform.window_size is None:
-            self.full_waveform.window_size = self.pulse_length / 4.0
 
     @classmethod
     def _from_cpp(cls, value):
@@ -1337,7 +1331,6 @@ def velodyne_hdl_64e() -> Scanner:
                     rotation_axis=(0, 0, 1),
                     rotation_speed_max=94.2477796076938 * units.rad / units.s,
                 ),
-                full_waveform=FullWaveformSettings(beam_sample_quality=1),
             )
             for channel_id, beam_origin_rotations, wavelength, incident_beam in channel_specs
         )
