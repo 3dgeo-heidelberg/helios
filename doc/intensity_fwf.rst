@@ -6,7 +6,7 @@ Full waveform and intensity modelling
 Radiometry calculation API
 -------------------------
 
-``EnergyModel`` and scanner calculation methods use incidence cosine and ranges in metres. ``computeReceivedPower`` and ``computeEmittedPower`` return watts. ``computePowerRatio`` returns received power divided by whole-beam emitted peak power, including the absolute subray share. ``WithSigma`` variants accept the existing external scattering value, including the LadLut convention. ``computeTargetArea`` returns the transverse subray patch area in square metres. Python exposes the corresponding snake_case names and keyword arguments::
+``EnergyModel`` and scanner calculation methods use incidence cosine and ranges in metres. ``computeReceivedPower`` and ``computeEmittedPower`` return watts. ``computePowerRatio`` returns received power divided by whole-beam emitted peak power, including the absolute subray share. ``computeTargetArea`` returns the transverse subray patch area in square metres. Python exposes the corresponding snake_case names and keyword arguments::
 
    power_W = model.compute_received_power(
        incidence_cosine=math.cos(angle_rad), target_range_m=100.0,
@@ -513,7 +513,7 @@ HELIOS++ intensity is based on Phong's Bidirectional Reflectance Distribution Fu
 
 1. **BRDF Calculation**
 
-   The BRDF :math:`f_r(\omega_i,\omega_o)` is computed from fractional material reflectance :math:`\rho`, specular mixture weight :math:`k_s` (set via ``helios_ks``), and exponent :math:`N_s`. The incidence angle :math:`\varphi` is determined from the ray-object intersection.
+   The BRDF :math:`f_r(\omega_i,\omega_o)` is computed from fractional material reflectance :math:`\rho`, specular mixture weight :math:`k_s` (set via ``helios_ks``), and exponent :math:`N_s`. The incidence angle :math:`\varphi` is determined from the ray-object intersection. For DetailedVoxels in transmittive mode, :math:`\varphi` is the incidence angle on the leaf that is hit, sampled from the leaf angle distribution (see `Scene - VOX files <scene.ipynb#4)-VOX-files>`_).
 
    .. math::
       f_r(\omega_i,\omega_o) = \rho\left[\frac{1-k_s}{\pi}+k_s\frac{N_s+2}{2\pi}\max(0,\cos\alpha)^{N_s}\right]
@@ -539,7 +539,7 @@ HELIOS++ intensity is based on Phong's Bidirectional Reflectance Distribution Fu
       H_i = \frac{\pi s_i D_r^2 \eta_{\mathrm{sys}}F_H
                   e^{-2Ra_e}}{4R^2}, \qquad I_i = P_0 H_i.
 
-   For an externally supplied cross section, the corresponding expression is :math:`H_i=s_iD_r^2\eta_{\mathrm{sys}}\sigma_i e^{-2Ra_e}/(16A_iR^2)`. Here :math:`P_0` is whole-beam peak optical power, :math:`A_i` is the subray's transverse target area, :math:`D_r` is receiver diameter, :math:`R` is target range, and :math:`\eta_{\mathrm{sys}}` is system efficiency. The atmospheric extinction coefficient :math:`a_e` in inverse metres uses the Kruse relation:
+   Here :math:`P_0` is whole-beam peak optical power, :math:`A_i` is the subray's transverse target area, :math:`D_r` is receiver diameter, :math:`R` is target range, and :math:`\eta_{\mathrm{sys}}` is system efficiency. The atmospheric extinction coefficient :math:`a_e` in inverse metres uses the Kruse relation:
 
    .. math::
       a_e = \frac{3.91}{1000 V_M} \left( \frac{\lambda_{\mu\mathrm{m}}}{0.55} \right)^{-q}
