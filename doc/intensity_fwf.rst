@@ -539,7 +539,7 @@ HELIOS++ intensity is based on Phong's Bidirectional Reflectance Distribution Fu
       H_i = \frac{\pi s_i D_r^2 \eta_{\mathrm{sys}}F_H
                   e^{-2Ra_e}}{4R^2}, \qquad I_i = P_0 H_i.
 
-   For an externally supplied cross section, the corresponding expression is :math:`H_i=s_iD_r^2\eta_{\mathrm{sys}}\sigma_i e^{-2Ra_e}/(16A_iR^2)`. Here :math:`P_0` is whole-beam peak optical power, :math:`A_i` is the subray's transverse target area, :math:`D_r` is receiver diameter, :math:`R` is target range, and :math:`\eta_{\mathrm{sys}}` is system efficiency. The atmospheric extinction coefficient :math:`a_e` in inverse metres uses the Kruse relation:
+   Here :math:`P_0` is whole-beam peak optical power, :math:`A_i` is the subray's transverse target area, :math:`D_r` is receiver diameter, :math:`R` is target range, and :math:`\eta_{\mathrm{sys}}` is system efficiency. The atmospheric extinction coefficient :math:`a_e` in inverse metres uses the Kruse relation:
 
    .. math::
       a_e = \frac{3.91}{1000 V_M} \left( \frac{\lambda_{\mu\mathrm{m}}}{0.55} \right)^{-q}
