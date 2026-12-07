@@ -124,6 +124,20 @@ public:
    * @brief Helios amplitude attribute start (LAS extra bytes format)
    */
   I32 ampAttrStart;
+  /**
+   * @brief Whether to add the hitObjectClass extra bytes attribute
+   */
+  bool writeHitObjectClass = false;
+  /**
+   * @brief Index of hit object class attribute in LAS header definition
+   * -1 if the attribute is not added
+   */
+  I32 hocAttrIdx = -1;
+  /**
+   * @brief Hit object class attribute start (LAS extra bytes format)
+   * -1 if the attribute is not added
+   */
+  I32 hocAttrStart = -1;
 
   // ***  CONSTRUCTION / DESTRUCTION  *** //
   // ************************************ //
@@ -144,11 +158,13 @@ public:
                          double const scaleFactor = 0.0001,
                          glm::dvec3 const offset = glm::dvec3(0, 0, 0),
                          double const minIntensity = 0.0,
-                         double const deltaIntensity = 1000000.0)
+                         double const deltaIntensity = 1000000.0,
+                         bool const writeHitObjectClass = false)
     : scaleFactor(scaleFactor)
     , offset(offset)
     , minIntensity(minIntensity)
     , deltaIntensity(deltaIntensity)
+    , writeHitObjectClass(writeHitObjectClass)
   {
   }
   /**
@@ -173,6 +189,9 @@ public:
     fwiAttrStart = lws.fwiAttrStart;
     hoiAttrStart = lws.hoiAttrStart;
     ampAttrStart = lws.ampAttrStart;
+    writeHitObjectClass = lws.writeHitObjectClass;
+    hocAttrIdx = lws.hocAttrIdx;
+    hocAttrStart = lws.hocAttrStart;
   }
   virtual ~LasWriterSpec() = default;
 
@@ -249,6 +268,7 @@ public:
     fwiAttrIdx = -1;
     hoiAttrIdx = -1;
     ampAttrIdx = -1;
+    hocAttrIdx = -1;
     try {
       I32 ewType = 9;  // double
       I32 fwiType = 5; // int
@@ -262,6 +282,11 @@ public:
       fwiAttrIdx = lwHeader.add_attribute(fwiAttr);
       hoiAttrIdx = lwHeader.add_attribute(hoiAttr);
       ampAttrIdx = lwHeader.add_attribute(ampAttr);
+      if (writeHitObjectClass) {
+        LASattribute hocAttr(
+          LAS_ATTRIBUTE_U16, "hitObjectClass", "Helios++ hit object class");
+        hocAttrIdx = lwHeader.add_attribute(hocAttr);
+      }
     } catch (std::exception& e) {
       std::stringstream ss;
       ss << "LasSyncFileWriter failed.\n\tEXCEPTION: " << e.what();
@@ -274,6 +299,8 @@ public:
     fwiAttrStart = lwHeader.get_attribute_start(fwiAttrIdx);
     hoiAttrStart = lwHeader.get_attribute_start(hoiAttrIdx);
     ampAttrStart = lwHeader.get_attribute_start(ampAttrIdx);
+    hocAttrStart =
+      hocAttrIdx < 0 ? -1 : lwHeader.get_attribute_start(hocAttrIdx);
   }
 
   // ***  INIT LAS POINT  *** //
@@ -316,6 +343,7 @@ public:
    */
   void finish()
   {
+    lwHeader.remove_attribute(hocAttrIdx);
     lwHeader.remove_attribute(ewAttrIdx);
     lwHeader.remove_attribute(fwiAttrIdx);
     lwHeader.remove_attribute(hoiAttrIdx);

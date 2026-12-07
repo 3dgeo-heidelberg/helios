@@ -37,14 +37,17 @@ public:
                                                                              0),
                                         double const minIntensity = 0.0,
                                         double const deltaIntensity = 1000000.0,
+                                        bool const writeHitObjectClass = false,
                                         bool const createWriter = true)
-    : LasSyncFileWriter<Measurement const&, glm::dvec3 const&>(path,
-                                                               compress,
-                                                               scaleFactor,
-                                                               offset,
-                                                               minIntensity,
-                                                               deltaIntensity,
-                                                               createWriter)
+    : LasSyncFileWriter<Measurement const&, glm::dvec3 const&>(
+        path,
+        compress,
+        scaleFactor,
+        offset,
+        minIntensity,
+        deltaIntensity,
+        writeHitObjectClass,
+        createWriter)
   {
     // Write strategy
     this->writeStrategy =
@@ -58,7 +61,8 @@ public:
                                                     lws.ewAttrStart,
                                                     lws.fwiAttrStart,
                                                     lws.hoiAttrStart,
-                                                    lws.ampAttrStart);
+                                                    lws.ampAttrStart,
+                                                    lws.hocAttrStart);
   }
 
   virtual ~LasSyncFileMeasurementWriter()
