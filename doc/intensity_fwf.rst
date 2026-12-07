@@ -261,6 +261,22 @@ For cell bounds :math:`[u_0,u_1]\times[v_0,v_1]`, the power share and transverse
 The Cartesian cutoff is rectangular, while the polar cutoff is elliptical. Their captured power fractions are respectively
 :math:`\operatorname{erf}(\sqrt2c)^2` and :math:`1-\exp(-2c^2)`. Shares are fractions of the whole Gaussian and are never renormalized to sum to one. Equal quality settings imply different ray counts and computational costs.
 
+Strongly elliptical footprints
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Both sampling methods space the subrays uniformly in normalized coordinates.
+For a strongly elliptical footprint, the subrays are therefore spaced much further apart along the major axis of the ellipse than along the minor axis.
+An example is the Livox Avia (also used for the DJI Zenmuse L1), whose beam divergences differ by a factor of about 9.
+If such a footprint hits a slanted surface and is elongated along its major axis, neighboring subrays may return at clearly different ranges.
+The summed waveform then breaks up into several peaks instead of a single broadened peak, and a single surface may produce several returns.
+
+The following full waveform settings of the survey can help to avoid this:
+
+* A higher ``beam_sample_quality``, which places the subrays more densely, at a higher computational cost.
+* A lower ``beam_sampling_factor`` (e.g., 1.0), which restricts the subrays to the inner part of the footprint. The subrays then carry a smaller fraction of the emitted power (see above).
+* The ``gaussian`` pulse shape (``pulse_shape="gaussian"``), whose returns from neighboring subrays merge more easily into a single peak.
+* A larger ``peak_window``, which merges nearby maxima into one return. This also reduces the ability to separate nearby targets.
+
 .. _pulse_amplitude:
 
 Pulse amplitude
