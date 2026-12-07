@@ -223,6 +223,9 @@ def test_elliptical_device_roundtrip_preserves_units_and_amplitude(tmp_path):
         beam_divergence="0.3 mrad",
         beam_divergence_y="0.6 mrad",
         beam_rotation="30 deg",
+        beam_reference_position_m=1,
+        beam_radius_x="2 mm",
+        beam_origin_shift_enabled=True,
         pulse_length="8 ns",
         pulse_amplitude="2 W",
         atmospheric_visibility="12.5 km",
@@ -233,6 +236,10 @@ def test_elliptical_device_roundtrip_preserves_units_and_amplitude(tmp_path):
     assert restored.device.beam_divergence_x == pytest.approx(0.0003)
     assert restored.device.beam_divergence_y == pytest.approx(0.0006)
     assert restored.device.beam_rotation == pytest.approx(np.pi / 6)
+    assert restored.device.beam_reference_position_m == 1
+    assert restored.device.beam_radius_x == 0.002
+    assert restored.device.beam_radius_y is None
+    assert restored.device.beam_origin_shift_enabled
     assert restored.device.pulse_length == pytest.approx(8e-9)
     assert restored.device.pulse_amplitude == 2.0
     assert restored.device.atmospheric_visibility == 12500.0

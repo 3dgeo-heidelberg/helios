@@ -589,6 +589,82 @@ TEST_CASE("Tracing adds coincident returns without redistributing misses",
     REQUIRE(expectedHits < rays.size());
   }
 }
+
+TEST_CASE("Shifted footprint hits an off-axis target at emitter-centered range",
+          "[energy][beam][waveform]")
+{
+  auto scanner = energyScanner();
+  auto& device = scanner->getScanningDevice(0);
+  auto& settings = scanner->getFWFSettings();
+  settings.beamSamplingMethod = BeamSamplingMethod::Cartesian;
+  settings.beamSampleQuality = 2;
+  settings.sampleSpacing_s = 0.001 / (SPEEDofLIGHT_mPerSec / 2);
+  scanner->setDetector(
+    std::make_shared<FullWaveformPulseDetector>(scanner, 0.0, 0.01));
+  scanner->setReceivedEnergyMin(0);
+  scanner->setBeamDivergence(2 * std::atan(0.15));
+  scanner->prepareSimulation();
+  scanner->allMeasurements = std::make_shared<std::vector<Measurement>>();
+  scanner->allMeasurementsMutex = std::make_shared<std::mutex>();
+
+  // One sample has slope (0.2, 0). At 2 m it hits x=0.4 unshifted
+  // or x=1 with the apex 3 m behind the emitter.
+  double const x = GENERATE(0.0, 1.0);
+  Scene scene;
+  auto part = std::make_shared<ScenePart>();
+  auto triangle = new Triangle(
+    Vertex(x - 0.05, 2, -0.05), Vertex(x + 0.05, 2, -0.05), Vertex(x, 2, 0.05));
+  triangle->part = part;
+  triangle->material = std::make_shared<Material>();
+  triangle->material->reflectance = 0.5;
+  part->mPrimitives.push_back(triangle);
+  scene.primitives.push_back(triangle);
+  REQUIRE(scene.finalizeLoading());
+  SimulatedPulse pulse(-scene.getShift(), Rotation(), 0, 0, 1, 0);
+  TracingTestPulse runnable(scanner, scene, pulse);
+  helios::filems::FMSWriteFacade writer;
+  auto recorder = std::make_shared<RecordingWaveformYielder>(writer);
+  scanner->getDetector()->fwfYielder = recorder;
+  scanner->setWriteWaveform(true);
+  RandomnessGenerator<double> rng(42), rng2(43);
+  UniformNoiseSource<double> noise("42");
+  std::vector<std::vector<double>> matrix;
+  rng.computeNormalDistribution(0.0, 0.0);
+  std::vector<double> baselineWave;
+  double baselineRange = 0;
+  for (int run = 0; run < 3; ++run) {
+    if (run)
+      device.setBeamOriginShift({ run == 2, 0.0, 0.45, {} });
+    scanner->allMeasurements->clear();
+    recorder->recorded.clear();
+    runnable(matrix, rng, rng2, noise);
+    auto const& points = *scanner->allMeasurements;
+    if (x != 0 && run != 2) {
+      REQUIRE(points.empty());
+      continue;
+    }
+    REQUIRE(points.size() == 1);
+    REQUIRE(recorder->recorded.size() == 1);
+    auto const& waveform = recorder->recorded.front();
+    REQUIRE(
+      points[0].distance ==
+      Catch::Approx(std::hypot(2.0, x)).margin(settings.sampleSpacingMeters()));
+    auto peak =
+      std::max_element(waveform.fullwave.begin(), waveform.fullwave.end());
+    double peakRange = waveform.minTime * SPEEDofLIGHT_mPerNanosec / 2 +
+                       std::distance(waveform.fullwave.begin(), peak) *
+                         settings.sampleSpacingMeters();
+    REQUIRE(peakRange == Catch::Approx(points[0].distance));
+    if (run == 0) {
+      baselineRange = points[0].distance;
+      baselineWave = waveform.fullwave;
+    } else if (x == 0) {
+      REQUIRE(points[0].distance == baselineRange);
+      REQUIRE(waveform.fullwave == baselineWave);
+    }
+  }
+}
+
 #endif
 
 TEST_CASE(
@@ -980,6 +1056,9 @@ public:
 TEST_CASE("Analytics record transverse hit radii", "[energy]")
 {
   auto scanner = energyScanner();
+  double const depth = GENERATE(0.0, 10.0);
+  scanner->getScanningDevice(0).setBeamOriginShift(
+    { true, 0., depth * std::tan(0.0003 / 2), {} });
   scanner->setBeamDivergences(0.0003, 0.001);
   scanner->setDetector(
     std::make_shared<FullWaveformPulseDetector>(scanner, 0.0, 0.01));
@@ -1031,7 +1110,8 @@ TEST_CASE("Analytics record transverse hit radii", "[energy]")
             Catch::Approx(std::hypot(point.x, point.z)).margin(1e-12));
     if (i == 0)
       REQUIRE(records[i][6] == 0.0);
-    REQUIRE(records[i][5] > 0.0);
+    REQUIRE(records[i][5] ==
+            Catch::Approx(rays[i].areaFactor * std::pow(100 + depth, 2)));
     REQUIRE(records[i][9] > 0.0);
   }
 }

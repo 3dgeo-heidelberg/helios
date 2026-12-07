@@ -205,12 +205,17 @@ public:
   using Subray = ::Subray;
 
 private:
+  BeamOriginShift beamOriginShift;
+  double apexDepth_m = 0;
   double beamRotation_rad = 0.0;
   std::vector<Subray> subrays;
   std::optional<BeamSamplingKey> sampledKey;
   BeamSamplingKey samplingKey() const
   {
-    return { { beamDivergenceX_rad, beamDivergenceY_rad, beamRotation_rad },
+    return { { beamDivergenceX_rad,
+               beamDivergenceY_rad,
+               beamRotation_rad,
+               apexDepth_m },
              { FWF_settings.beamSamplingMethod,
                FWF_settings.beamSampleQuality,
                FWF_settings.beamSamplingFactor } };
@@ -286,6 +291,13 @@ public:
   }
   /** Atomically update both axes and the prepared sampling geometry. */
   void setBeamDivergences(double x_rad, double y_rad);
+  void setBeamGeometry(double x_rad, double y_rad, BeamOriginShift shift);
+  BeamOriginShift getBeamOriginShift() const { return beamOriginShift; }
+  double getApexDepth() const { return apexDepth_m; }
+  void setBeamOriginShift(BeamOriginShift shift)
+  {
+    setBeamGeometry(beamDivergenceX_rad, beamDivergenceY_rad, shift);
+  }
 
   /**
    * @brief Compute the Kruse atmospheric extinction coefficient (per metre).

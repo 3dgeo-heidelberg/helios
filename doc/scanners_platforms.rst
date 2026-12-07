@@ -52,6 +52,7 @@ Then there are parameters for the the emittor, the deflector, the detector, the 
 **Emitter**:
 
 * ``beamDivergenceX_rad`` / ``beamDivergenceY_rad``: Full-angle divergences at the :math:`1/e^2` intensity boundary along the beam principal axes, in radians (emitter-local right/up at zero beam rotation). A lone axis value sets both axes. No values inherit the parent pair, with a root default of 0.0003 rad on both axes. Existing emitter orientation rotates the ellipse. See :doc:`intensity_fwf` for sampling and channel examples.
+* ``beamOriginShiftEnabled`` enables a finite launch footprint (default false). Specify the measured radius in metres using ``beamRadius_m`` or the principal-axis attributes ``beamRadiusX_m`` and ``beamRadiusY_m``. ``beamReferencePosition_m`` locates the measurement plane along the beam axis (default 0 m). See :doc:`intensity_fwf` for the shared-apex condition and examples.
 * ``beamRotation_deg``: Optional footprint rotation about local forward, default 0 degrees. Positive angles rotate local right toward up. Channels inherit the scanner value unless overridden. Finite angles wrap modulo 360 degrees.
 * ``beamDivergence_rad``: Circular shorthand. When combined with explicit axes, the scalar sets both defaults and explicit axes override them.
 

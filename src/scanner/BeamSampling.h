@@ -1,6 +1,7 @@
 #pragma once
 
 #include <maths/Rotation.h>
+#include <optional>
 #include <string>
 #include <variant>
 #include <vector>
@@ -19,11 +20,21 @@ parseBeamSamplingMethod(std::string const& value);
 double
 normalizeBeamRotation(double radians);
 
+// Radii are measured at referencePosition_m. A missing axis is inferred.
+struct BeamOriginShift
+{
+  bool enabled = false;
+  double referencePosition_m = 0.0;
+  std::optional<double> radiusX_m, radiusY_m;
+  double apexDepth(double divergenceX_rad, double divergenceY_rad) const;
+};
+
 struct BeamGeometry
 {
   double divergenceX_rad; // Full divergence angles.
   double divergenceY_rad;
   double rotation_rad = 0.0; // Positive rotation moves local right toward up.
+  double apexDepth_m = 0.0;  // Distance behind the physical emitter.
 };
 
 struct BeamSamplingSettings
@@ -45,6 +56,7 @@ struct BeamSamplingKey
     return beam.divergenceX_rad == other.beam.divergenceX_rad &&
            beam.divergenceY_rad == other.beam.divergenceY_rad &&
            beam.rotation_rad == other.beam.rotation_rad &&
+           beam.apexDepth_m == other.beam.apexDepth_m &&
            settings.method == other.settings.method &&
            settings.quality == other.settings.quality &&
            settings.cutoff == other.settings.cutoff;
@@ -72,8 +84,10 @@ struct Subray
   double angle_rad;
   // Fraction of whole-beam Gaussian power, without renormalization.
   double share;
-  double areaFactor; // Transverse patch area per squared axial range.
+  double areaFactor; // Transverse patch area per squared axial distance from
+                     // the apex.
   SubrayCell cell;
+  glm::dvec3 launchOffset_m{ 0.0 }; // In the emitter plane, in local axes.
 };
 
 std::vector<Subray>

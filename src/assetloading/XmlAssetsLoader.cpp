@@ -88,6 +88,57 @@ readBeamDivergences(tinyxml2::XMLElement* node,
   }
   return { x, y };
 }
+
+BeamOriginShift
+readBeamOriginShift(tinyxml2::XMLElement* node, BeamOriginShift inherited = {})
+{
+  auto number = [&](char const* name) -> std::optional<double> {
+    auto value = node->Attribute(name);
+    if (!value)
+      return {};
+    try {
+      return boost::lexical_cast<double>(value);
+    } catch (boost::bad_lexical_cast const&) {
+      throw std::invalid_argument(std::string("Invalid ") + name +
+                                  " at XML line " +
+                                  std::to_string(node->GetLineNum()));
+    }
+  };
+  if (node->Attribute("beamOriginShiftEnabled") &&
+      node->QueryBoolAttribute("beamOriginShiftEnabled", &inherited.enabled) !=
+        tinyxml2::XML_SUCCESS)
+    throw std::invalid_argument("Invalid beamOriginShiftEnabled at XML line " +
+                                std::to_string(node->GetLineNum()));
+  if (auto z = number("beamReferencePosition_m"))
+    inherited.referencePosition_m = *z;
+  auto radius = number("beamRadius_m");
+  auto x = number("beamRadiusX_m");
+  auto y = number("beamRadiusY_m");
+  // A local radius specification replaces the inherited pair. An unspecified
+  // axis can then be inferred from the shared apex and this channel's
+  // divergence.
+  if (radius || x || y) {
+    inherited.radiusX_m = x ? x : radius;
+    inherited.radiusY_m = y ? y : radius;
+  }
+  return inherited;
+}
+
+void
+applyBeamGeometry(ScanningDevice& device,
+                  tinyxml2::XMLElement* node,
+                  std::pair<double, double> divergences,
+                  BeamOriginShift shift)
+{
+  try {
+    device.setBeamGeometry(divergences.first, divergences.second, shift);
+  } catch (std::invalid_argument const& e) {
+    throw std::invalid_argument(std::string(node->Name()) + " at XML line " +
+                                std::to_string(node->GetLineNum()) + ": " +
+                                e.what());
+  }
+}
+
 }
 
 // ***  CONSTANTS  *** //
@@ -958,7 +1009,10 @@ XmlAssetsLoader::createScannerFromXml(tinyxml2::XMLElement* scannerNode)
                                               false,
                                               false,
                                               rangeErrExpr);
-    scanner->setBeamDivergences(divergences.first, divergences.second);
+    applyBeamGeometry(scanner->getScanningDevice(0),
+                      scannerNode,
+                      divergences,
+                      readBeamOriginShift(scannerNode));
     scanner->setBeamRotation(beamRotation_rad);
     // Parse max number of returns per pulse
     scanner->setMaxNOR(
@@ -1450,6 +1504,7 @@ XmlAssetsLoader::fillScanningDevicesFromChannels(
   std::shared_ptr<ScannerHead> scanHead,
   std::shared_ptr<FWFSettings> fwfSettings)
 {
+  auto const parentShift = readBeamOriginShift(scannerNode);
   tinyxml2::XMLElement* chan = channels->FirstChildElement("channel");
   tinyxml2::XMLElement* elem;
   size_t idx = 0; // Device/channel index
@@ -1689,7 +1744,10 @@ XmlAssetsLoader::fillScanningDevicesFromChannels(
     // Check general attributes
     auto const divergences = readBeamDivergences(
       chan, scanner->getBeamDivergenceX(idx), scanner->getBeamDivergenceY(idx));
-    scanner->setBeamDivergences(divergences.first, divergences.second, idx);
+    applyBeamGeometry(scanner->getScanningDevice(idx),
+                      chan,
+                      divergences,
+                      readBeamOriginShift(chan, parentShift));
     scanner->setBeamRotation(
       readBeamRotation(chan, scanner->getBeamRotation(idx)), idx);
     scanner->setPulseLength(

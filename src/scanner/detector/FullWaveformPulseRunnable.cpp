@@ -54,19 +54,14 @@ FullWaveformPulseRunnable::operator()(
   if (scanner->isWritePulse())
     capturePulse(beamDir);
 
-  // NOTE:
-  // With beam divergence / full waveform being simulated, this is not perfect,
-  // since a sub-ray might hit the scene even if the central ray does now.
-  // However, this check is a very important performance optimization, so we
-  // should keep it nevertheless. sbecht 2016-04-24
-
-  // Early abort if central axis of the beam does not intersect with the scene:
-  std::vector<double> const tMinMax =
-    scene.getAABB()->getRayIntersection(pulse.getOriginRef(), beamDir);
+  // A finite launch footprint can hit even when the central axis misses.
+  auto const& device = scanner->getScanningDevice(pulse.getDeviceIndex());
 #if DATA_ANALYTICS >= 2
   HDA_GV.incrementGeneratedRaysBeforeEarlyAbortCount();
 #endif
-  if (checkEarlyAbort(tMinMax)) {
+  if (device.getApexDepth() == 0 &&
+      checkEarlyAbort(
+        scene.getAABB()->getRayIntersection(pulse.getOriginRef(), beamDir))) {
     LOG_DEBUG("Early abort - beam does not intersect with the scene");
     scanner->setLastPulseWasHit(false, pulse.getDeviceIndex());
     return;
@@ -134,6 +129,8 @@ FullWaveformPulseRunnable::computeSubrays(
 #endif
 )
 {
+  auto const& rays =
+    scanner->getScanningDevice(pulse.getDeviceIndex()).getSubrays();
   scanner->computeSubrays(
     [&](Rotation const& subrayRotation,
         std::size_t subrayIndex,
@@ -147,6 +144,7 @@ FullWaveformPulseRunnable::computeSubrays(
 #endif
         ) -> void {
       handleSubray(subrayRotation,
+                   rays[subrayIndex].launchOffset_m,
                    subrayIndex,
                    intersectionHandlingNoiseSource,
                    reflections,
@@ -173,6 +171,7 @@ FullWaveformPulseRunnable::computeSubrays(
 void
 FullWaveformPulseRunnable::handleSubray(
   Rotation const& subrayRotation,
+  glm::dvec3 const& launchOffset_m,
   std::size_t subrayIndex,
   NoiseSource<double>& intersectionHandlingNoiseSource,
   std::map<double, double>& reflections,
@@ -191,8 +190,11 @@ FullWaveformPulseRunnable::handleSubray(
   // Map the prepared emitter-local subray into the pulse attitude:
   glm::dvec3 subrayDirection =
     pulse.getAttitude().applyTo(subrayRotation).applyTo(Directions::forward);
+  auto launchOrigin = pulse.getOrigin();
+  if (launchOffset_m != glm::dvec3(0.0))
+    launchOrigin += pulse.getAttitude().applyTo(launchOffset_m);
   std::vector<double> tMinMax =
-    scene.getAABB()->getRayIntersection(pulse.getOriginRef(), subrayDirection);
+    scene.getAABB()->getRayIntersection(launchOrigin, subrayDirection);
 #if DATA_ANALYTICS >= 2
   // Subray simulation record
   glm::dvec3 rayDirection = pulse.computeDirection();
@@ -214,7 +216,7 @@ FullWaveformPulseRunnable::handleSubray(
   if (checkEarlyAbort(tMinMax))
     return;
 
-  glm::dvec3 subrayOrigin(pulse.getOrigin());
+  glm::dvec3 subrayOrigin(launchOrigin);
   bool rayContinues = true;
   double incidenceCosine = 1.0;
   while (rayContinues) {
@@ -259,11 +261,12 @@ FullWaveformPulseRunnable::handleSubray(
       if (!scanner->isFixedIncidenceAngle()) {
         incidenceCosine = std::isnan(handledIncidenceAngle)
                             ? intersect->prim->getIncidenceAngleCosine(
-                                pulse.getOriginRef(), subrayDirection, hitPoint)
+                                launchOrigin, subrayDirection, hitPoint)
                             : std::cos(handledIncidenceAngle);
       }
 
       // Distance between beam origin and intersection:
+      // Return range and waveform timing use the physical emitter center.
       double const distance = glm::distance(hitPoint, pulse.getOriginRef());
 
       // Distance must be inside [rangeMin, rangeMax] interval

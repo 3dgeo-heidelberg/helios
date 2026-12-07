@@ -57,6 +57,8 @@ ScanningDevice::ScanningDevice(ScanningDevice const& scdev)
   this->headRelativeEmitterAttitude = scdev.headRelativeEmitterAttitude;
   this->beamDivergenceX_rad = scdev.beamDivergenceX_rad;
   this->beamDivergenceY_rad = scdev.beamDivergenceY_rad;
+  this->beamOriginShift = scdev.beamOriginShift;
+  this->apexDepth_m = scdev.apexDepth_m;
   this->beamRotation_rad = scdev.beamRotation_rad;
   this->pulseLength_s = scdev.pulseLength_s;
   this->pulseAmplitude_W = scdev.pulseAmplitude_W;
@@ -126,13 +128,7 @@ ScanningDevice::getSubrays() const
 void
 ScanningDevice::buildSubrayPattern()
 {
-  if (isSubrayPatternCurrent())
-    return;
-  auto const key = samplingKey();
-  auto generated = makeSubrayPattern(key.beam, key.settings);
-  subrays = std::move(generated);
-  numRays = subrays.size();
-  sampledKey = key;
+  setBeamGeometry(beamDivergenceX_rad, beamDivergenceY_rad, beamOriginShift);
 }
 
 void
@@ -158,17 +154,28 @@ ScanningDevice::setBeamDivergence(double divergence_rad)
 void
 ScanningDevice::setBeamDivergences(double x_rad, double y_rad)
 {
-  double const previousX = beamDivergenceX_rad;
-  double const previousY = beamDivergenceY_rad;
+  setBeamGeometry(x_rad, y_rad, beamOriginShift);
+}
+
+void
+ScanningDevice::setBeamGeometry(double x_rad,
+                                double y_rad,
+                                BeamOriginShift shift)
+{
+  auto key = samplingKey();
+  key.beam.divergenceX_rad = x_rad;
+  key.beam.divergenceY_rad = y_rad;
+  key.beam.apexDepth_m = shift.apexDepth(x_rad, y_rad);
+  if (!sampledKey || !(*sampledKey == key)) {
+    auto pattern = makeSubrayPattern(key.beam, key.settings);
+    subrays = std::move(pattern);
+    numRays = subrays.size();
+    sampledKey = key;
+  }
   beamDivergenceX_rad = x_rad;
   beamDivergenceY_rad = y_rad;
-  try {
-    buildSubrayPattern();
-  } catch (...) {
-    beamDivergenceX_rad = previousX;
-    beamDivergenceY_rad = previousY;
-    throw;
-  }
+  apexDepth_m = key.beam.apexDepth_m;
+  beamOriginShift = shift;
 }
 
 // Simulate energy loss from aerial particles (Carlsson et al., 2001)

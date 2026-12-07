@@ -1860,6 +1860,7 @@ PYBIND11_MODULE(_helios, m)
     .def_readonly("rotation", &ScanningDevice::Subray::rotation)
     .def_readonly("angle_rad", &ScanningDevice::Subray::angle_rad)
     .def_readonly("share", &ScanningDevice::Subray::share)
+    .def_readonly("launch_offset_m", &Subray::launchOffset_m)
     .def_readonly("area_factor", &ScanningDevice::Subray::areaFactor)
     .def_readonly("cell", &ScanningDevice::Subray::cell);
 
@@ -1894,6 +1895,58 @@ PYBIND11_MODULE(_helios, m)
                   double,
                   double>())
 
+    .def_property(
+      "beam_reference_position_m",
+      [](ScanningDevice const& d) {
+        return d.getBeamOriginShift().referencePosition_m;
+      },
+      [](ScanningDevice& d, double value) {
+        auto shift = d.getBeamOriginShift();
+        shift.referencePosition_m = value;
+        d.setBeamOriginShift(shift);
+      })
+    .def_property(
+      "beam_radius_x",
+      [](ScanningDevice const& d) { return d.getBeamOriginShift().radiusX_m; },
+      [](ScanningDevice& d, std::optional<double> value) {
+        auto shift = d.getBeamOriginShift();
+        shift.radiusX_m = value;
+        d.setBeamOriginShift(shift);
+      })
+    .def_property(
+      "beam_radius_y",
+      [](ScanningDevice const& d) { return d.getBeamOriginShift().radiusY_m; },
+      [](ScanningDevice& d, std::optional<double> value) {
+        auto shift = d.getBeamOriginShift();
+        shift.radiusY_m = value;
+        d.setBeamOriginShift(shift);
+      })
+    .def_property(
+      "beam_origin_shift_enabled",
+      [](ScanningDevice const& d) { return d.getBeamOriginShift().enabled; },
+      [](ScanningDevice& d, bool value) {
+        auto shift = d.getBeamOriginShift();
+        shift.enabled = value;
+        d.setBeamOriginShift(shift);
+      })
+    .def(
+      "set_beam_geometry",
+      [](ScanningDevice& device,
+         double x,
+         double y,
+         bool enabled,
+         double reference,
+         std::optional<double> radiusX,
+         std::optional<double> radiusY) {
+        device.setBeamGeometry(x, y, { enabled, reference, radiusX, radiusY });
+      },
+      py::arg("divergence_x"),
+      py::arg("divergence_y"),
+      py::kw_only(),
+      py::arg("shift_enabled"),
+      py::arg("reference_position_m") = 0.0,
+      py::arg("radius_x") = py::none(),
+      py::arg("radius_y") = py::none())
     .def_property("beam_rotation",
                   &ScanningDevice::getBeamRotation,
                   &ScanningDevice::setBeamRotation)

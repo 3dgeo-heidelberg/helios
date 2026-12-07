@@ -86,6 +86,27 @@ Each ray carries its existing cell power share and area to the rotated position.
 
 A circular Gaussian has the same continuous power distribution under rotation, but its discrete rays can move. Some polar rings have odd ray counts, so a half turn does not necessarily reproduce the same ray positions. Rotation therefore retains the full 360-degree range.
 
+Finite launch footprint
+^^^^^^^^^^^^^^^^^^^^^^^
+
+Set ``beamOriginShiftEnabled="true"`` on a scanner or channel to match a measured beam radius at a reference plane. This can improve near-field sampling, at the expense of asymptotic correctness for large distances. Radii are measured in metres at the Gaussian :math:`1/e^2` intensity boundary. For example, a circular beam with a 3 mm diameter at the emitter uses these attributes::
+
+   beamOriginShiftEnabled="true" beamDivergence_rad="0.0003" beamRadius_m="0.0015"
+
+For an elliptical beam with a known X radius 2 m forward of the emitter::
+
+   beamOriginShiftEnabled="true" beamReferencePosition_m="2"
+   beamDivergenceX_rad="0.0003" beamDivergenceY_rad="0.0006" beamRadiusX_m="0.0018"
+
+For full-angle divergences :math:`\beta_i`, the shared virtual apex is at :math:`z'_0=z_0-w_{0,i}/\tan(\beta_i/2)` and the radius at axial position :math:`z` is :math:`(z-z'_0)\tan(\beta_i/2)`. The reference plane defaults to the emitter (:math:`z_0=0`). Supply either axis radius to infer the other. If both radii are specified, their inferred apex distances from the reference plane must agree within floating-point roundoff. The apex must lie at or behind the emitter. This linear approximation preserves the divergence slope.
+
+Channels inherit the enable flag, reference position, and radius specification. Any channel radius starts a new radius specification. Within one specification, ``beamRadius_m`` supplies both radii and explicit X/Y values override it. With the flag off (default), measurements can be stored for later use.
+
+The tracer starts each ray where it crosses the emitter plane. Return ranges and waveform times are referenced to the physical emitter center. The Python device method ``set_beam_geometry`` updates the full geometry together, e.g.::
+
+   scanner.device.set_beam_geometry(0.0003, 0.0006, shift_enabled=True,
+                                    reference_position_m=2, radius_x=0.0018)
+
 Subray quantification
 ^^^^^^^^^^^^^^^^^^^^^
 
@@ -135,10 +156,7 @@ The quality of the simulation can be adjusted by the ``beamSampleQuality`` attri
 Polar sampling
 ~~~~~~~~~~~~~~
 
-``beamSampleQuality`` (:math:`Q`) generates one central ray plus
-:math:`Q-1` surrounding rings, with :math:`\lfloor 2\pi i\rfloor` rays
-on ring :math:`i`. The total number of subrays per pulse is
-:math:`1 + \sum_{i=1}^{Q-1}\lfloor 2\pi i\rfloor`.
+``beamSampleQuality`` (:math:`Q`) generates one central ray plus :math:`Q-1` surrounding rings, with :math:`\lfloor 2\pi i\rfloor` rays on ring :math:`i`. The total number of subrays per pulse is :math:`1 + \sum_{i=1}^{Q-1}\lfloor 2\pi i\rfloor`.
 
 .. list-table:: Polar subray counts
    :header-rows: 1
@@ -253,7 +271,7 @@ For each subray, the returned waveform is computed by intersecting the ray with 
 The received amplitude is derived from the LiDAR equation, considering the following components:
 
 1. **Transmitted power**
-   Geometry and weights use an elliptical far-field Gaussian with radii :math:`w_x=za_x` and :math:`w_y=za_y` at axial distance :math:`z`. The fraction of total emitted power assigned to each subray on ring :math:`i` is
+   With the default point emitter, geometry and weights use an elliptical far-field Gaussian with radii :math:`w_x=za_x` and :math:`w_y=za_y` at axial distance :math:`z`. The fraction of total emitted power assigned to each subray on ring :math:`i` is
 
    .. math::
       s_i=\frac{e^{-2\rho_{i,\mathrm{in}}^2}-e^{-2\rho_{i,\mathrm{out}}^2}}{N_i}.
@@ -265,7 +283,7 @@ The received amplitude is derived from the LiDAR equation, considering the follo
           (\rho_{i,\mathrm{out}}^2-\rho_{i,\mathrm{in}}^2)z^2,
       \qquad z=R\cos\theta.
 
-   Here :math:`R` is the distance along the individual subray, not axial range.
+   For the default point emitter, :math:`R` is the slant range from the emitter center. With the finite launch footprint, the squared axial factor becomes :math:`(z-z'_0)^2`. The public area calculation accepts the same emitter-centered range and requires it to reach the subray launch point.
 
 2. **Material reflectance**  
    The surface reflectance is modeled using Phong's Bidirectional Reflectance Distribution Function (BRDF) :cite:p:`Phong.1975` in its modified form :cite:p:`Lafortune.1994` (see :ref:`heliospp_intensity_model`).

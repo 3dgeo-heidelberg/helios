@@ -947,3 +947,66 @@ def test_beam_rotation_xml_rejects_nonfinite_values(tmp_path, channel, invalid):
         _helios.read_scanner_from_xml(
             str(path), [str(p) for p in get_asset_directories()], "riegl_vq-1560i"
         )
+
+
+def test_shared_apex_channel_inheritance_and_override(tmp_path):
+    import math
+
+    tree, element, path = _amplitude_xml(tmp_path)
+    element.attrib.update(
+        beamOriginShiftEnabled="true", beamRadiusX_m="0.03", beamReferencePosition_m="1"
+    )
+    channels = element.findall("channels/channel")
+    channels[0].set("beamDivergenceX_rad", "0.001")
+    channels[1].set("beamRadiusY_m", "0.02")
+    tree.write(path, encoding="utf-8", xml_declaration=True)
+    scanner = Scanner.from_xml(path, "riegl_vq-1560i")
+    for device, radius, axis in zip(scanner.channels, (0.03, 0.02), ("x", "y")):
+        assert device.beam_origin_shift_enabled
+        assert device.beam_reference_position_m == 1
+        assert getattr(device, f"beam_radius_{axis}") == radius
+        other = "y" if axis == "x" else "x"
+        assert getattr(device, f"beam_radius_{other}") is None
+        depth = radius / math.tan(getattr(device, f"beam_divergence_{axis}") / 2) - 1
+        ray = device._cpp_object.subrays[-1]
+        assert math.hypot(*ray.launch_offset_m) == pytest.approx(
+            depth * math.tan(ray.angle_rad)
+        )
+    channels[1].set("beamOriginShiftEnabled", "false")
+    channels[0].set("beamRadius_m", "0.02")
+    channels[0].set("beamDivergenceY_rad", "0.002")
+    tree.write(path, encoding="utf-8", xml_declaration=True)
+    with pytest.raises((ValueError, HeliosException), match="channel.*apex positions"):
+        Scanner.from_xml(path, "riegl_vq-1560i")
+    channels[0].set("beamDivergenceY_rad", "0.001")
+    tree.write(path, encoding="utf-8", xml_declaration=True)
+    scanner = Scanner.from_xml(path, "riegl_vq-1560i")
+    assert (
+        scanner.channels[0].beam_radius_x == scanner.channels[0].beam_radius_y == 0.02
+    )
+    assert not scanner.channels[1].beam_origin_shift_enabled
+
+
+def test_single_scanner_reference_radius_roundtrip(tmp_path):
+    import math
+    from xml.etree import ElementTree
+
+    tree = ElementTree.parse(find_file("data/scanners_als.xml"))
+    element = tree.getroot().find("scanner[@id='leica_als50']")
+    element.set("beamOriginShiftEnabled", "true")
+    element.set("beamRadius_m", "0.0015")
+    path = tmp_path / "scanner.xml"
+    tree.write(path, encoding="utf-8", xml_declaration=True)
+    scanner = Scanner.from_xml(path, "leica_als50")
+    device = scanner.device
+    assert device.beam_reference_position_m == 0
+    assert device.beam_radius_x == device.beam_radius_y == 0.0015
+    device.set_beam_geometry(0.001, 0.002, shift_enabled=True, radius_x="3 mm")
+    for result in (scanner, scanner.clone()):
+        assert result.device.beam_origin_shift_enabled
+        assert result.device.beam_radius_x == 0.003
+        assert result.device.beam_radius_y is None
+        ray = result.device._cpp_object.subrays[-1]
+        assert math.hypot(*ray.launch_offset_m) == pytest.approx(
+            0.003 * math.tan(ray.angle_rad) / math.tan(0.0005)
+        )

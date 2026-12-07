@@ -35,6 +35,28 @@ computeCrossSection(double angularReflectance, double area_m2)
   return PI_4 * angularReflectance * area_m2;
 }
 #endif
+// Slant distance from the virtual apex to the forward intersection of the
+// subray with a sphere centered on the physical emitter.
+double
+apexRange(Subray const& ray, double depth, double range)
+{
+  if (depth == 0)
+    return range;
+  double const launchRadius =
+    std::hypot(ray.launchOffset_m.x, ray.launchOffset_m.z);
+  if (!std::isfinite(range) || range < launchRadius)
+    throw std::invalid_argument(
+      "Target range does not reach the subray launch point");
+  if (launchRadius == 0)
+    return depth + range;
+  // The emitter's perpendicular distance to the subray line is depth *
+  // sin(angle). Use the forward intersection with the sphere of radius range.
+  double const perpendicular = depth * std::sin(ray.angle_rad);
+  double const ratio = std::min(1.0, perpendicular / range);
+  return depth * std::cos(ray.angle_rad) +
+         range * std::sqrt((1.0 - ratio) * (1.0 + ratio));
+}
+
 }
 
 EnergyModel::EnergyModel(ScanningDevice const& device)
@@ -93,7 +115,8 @@ EnergyModel::computePowerRatio(
   radiometryRecords.emplace_back(13, std::numeric_limits<double>::quiet_NaN());
   auto& record = radiometryRecords.back();
   auto const& subray = sd.getSubrays().at(subrayIndex);
-  record[6] = targetRange * std::sin(subray.angle_rad);
+  record[6] = apexRange(subray, sd.getApexDepth(), targetRange) *
+              std::sin(subray.angle_rad);
   record[3] = std::acos(incidenceCosine);
   record[4] = targetRange;
   record[5] = area;
@@ -119,5 +142,8 @@ EnergyModel::computeTargetArea(double targetRange_m,
 {
   auto const& subray = sd.getSubrays().at(subrayIndex);
   double const cosine = std::cos(subray.angle_rad);
-  return subray.areaFactor * targetRange_m * targetRange_m * cosine * cosine;
+  // Convert the emitter-centered range to apex distance. The cosine projects
+  // that distance onto the beam axis, where the patch area grows quadratically.
+  double const distance = apexRange(subray, sd.getApexDepth(), targetRange_m);
+  return subray.areaFactor * distance * distance * cosine * cosine;
 }

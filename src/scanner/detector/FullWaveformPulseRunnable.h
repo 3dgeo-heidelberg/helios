@@ -94,6 +94,7 @@ private:
    * @see FullWaveformPulseRunnable::computeSubrays
    */
   void handleSubray(Rotation const& subrayRotation,
+                    glm::dvec3 const& launchOffset_m,
                     std::size_t subrayIndex,
                     NoiseSource<double>& intersectionHandlingNoiseSource,
                     std::map<double, double>& reflections,

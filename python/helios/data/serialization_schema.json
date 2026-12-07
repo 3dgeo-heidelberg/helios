@@ -1238,7 +1238,11 @@
         "pulse_amplitude": {},
         "beam_divergence_x": {},
         "beam_divergence_y": {},
-        "beam_rotation": {}
+        "beam_rotation": {},
+        "beam_reference_position_m": { "type": "number" },
+        "beam_radius_x": { "type": ["number", "null"], "minimum": 0 },
+        "beam_radius_y": { "type": ["number", "null"], "minimum": 0 },
+        "beam_origin_shift_enabled": { "type": "boolean" }
       }
     },
     "fields_helios_scanner_SingleScanner": {

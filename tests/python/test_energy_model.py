@@ -251,3 +251,70 @@ def test_unresolved_reflectance_and_invalid_cosine(energy_device):
     for cosine in (-1.01, 1.01, float("nan")):
         with pytest.raises(ValueError):
             model.compute_power_ratio(cosine, 100.0, material, 0)
+
+
+@pytest.mark.parametrize("method", ["cartesian", "polar"])
+@pytest.mark.parametrize("dy", [0.2, 0.3])
+def test_shifted_subrays_share_apex_and_retain_gaussian_weights(
+    energy_device, method, dy
+):
+    device = energy_device
+    settings = _helios.FWFSettings()
+    settings.beam_sampling_method = method
+    device.fwf_settings = settings
+    device.beam_rotation = 0.67
+    dx = 0.2
+    device.set_beam_divergences(dx, dy)
+    original = device.subrays
+    depth, reference = 3.0, 2.0
+    device.set_beam_geometry(
+        dx,
+        dy,
+        shift_enabled=True,
+        reference_position_m=reference,
+        radius_y=(depth + reference) * math.tan(dy / 2),
+    )
+    copied = _helios.ScanningDevice(device)
+    for i, (ray, before) in enumerate(zip(device.subrays, original)):
+        assert ray.share == before.share
+        assert ray.area_factor == before.area_factor
+        assert ray.angle_rad == before.angle_rad
+        origin = ray.launch_offset_m
+        assert tuple(copied.subrays[i].launch_offset_m) == tuple(origin)
+        launch_radius = math.hypot(*origin)
+        assert launch_radius == pytest.approx(depth * math.tan(ray.angle_rad))
+        if launch_radius:
+            with pytest.raises(ValueError, match="launch point"):
+                device.energy_model.compute_target_area(launch_radius / 2, i)
+        for z in [0, reference, 100.0]:
+            r = math.hypot(z, (depth + z) * math.tan(ray.angle_rad))
+            if z == 0:
+                r = launch_radius
+            assert device.energy_model.compute_target_area(r, i) == pytest.approx(
+                ray.area_factor * (depth + z) ** 2, rel=1e-12
+            )
+
+
+def test_reference_radius_validation_and_atomic_updates(energy_device):
+    device = energy_device
+    with pytest.raises(ValueError, match="requires"):
+        device.beam_origin_shift_enabled = True
+    args = dict(shift_enabled=True, reference_position_m=1, radius_x=2.0)
+    dx, dy = 2 * math.atan(0.25), 2 * math.atan(0.5)
+    device.set_beam_geometry(dx, dy, radius_y=math.nextafter(4.0, 5), **args)
+    old = tuple(device.subrays[-1].launch_offset_m)
+    for field, value, message in [
+        ("beam_divergence_y", dx, "apex positions"),
+        ("beam_radius_y", 4.001, "apex positions"),
+        ("beam_radius_x", -1, "nonnegative"),
+        ("beam_reference_position_m", 10, "behind"),
+        ("beam_reference_position_m", math.nan, "finite"),
+    ]:
+        with pytest.raises(ValueError, match=message):
+            setattr(device, field, value)
+        assert tuple(device.subrays[-1].launch_offset_m) == old
+    device.beam_origin_shift_enabled = False
+    device.beam_radius_y = 0.5
+    assert tuple(device.subrays[-1].launch_offset_m) == (0, 0, 0)
+    with pytest.raises(ValueError, match="apex positions"):
+        device.beam_origin_shift_enabled = True

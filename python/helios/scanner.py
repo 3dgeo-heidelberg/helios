@@ -192,6 +192,10 @@ class ScanningDevice(Model, cpp_class=_helios.ScanningDevice):
     beam_divergence_x: Optional[Angle] = None
     beam_divergence_y: Optional[Angle] = None
     beam_rotation: Angle = 0.0
+    beam_reference_position_m: float = 0.0
+    beam_radius_x: Optional[Length] = None
+    beam_radius_y: Optional[Length] = None
+    beam_origin_shift_enabled: bool = False
     pulse_length: TimeInterval = 4.0 * units.ns
     wavelength: Length = 1064.0 * units.nm
     pulse_amplitude: Power = 1.0
@@ -204,6 +208,27 @@ class ScanningDevice(Model, cpp_class=_helios.ScanningDevice):
     detector: Detector = Detector()
     head: ScannerHead = ScannerHead()
     full_waveform: FullWaveformSettings = FullWaveformSettings()
+
+    @validate_call
+    def set_beam_geometry(
+        self,
+        divergence_x: Angle,
+        divergence_y: Angle,
+        *,
+        shift_enabled: bool,
+        reference_position_m: float = 0.0,
+        radius_x: Optional[Length] = None,
+        radius_y: Optional[Length] = None,
+    ) -> None:
+        """Replace divergences and reference measurements together before tracing."""
+        self._cpp_object.set_beam_geometry(
+            divergence_x,
+            divergence_y,
+            shift_enabled=shift_enabled,
+            reference_position_m=reference_position_m,
+            radius_x=radius_x,
+            radius_y=radius_y,
+        )
 
     def _pre_set(self, field, value):
         if field in {"beam_divergence_x", "beam_divergence_y"} and value is None:
@@ -224,6 +249,13 @@ ScanningDevice.beam_divergence_x = ScanningDevice.beam_divergence_x.getter(
 )
 ScanningDevice.beam_divergence_y = ScanningDevice.beam_divergence_y.getter(
     lambda self: self._cpp_object.beam_divergence_y
+)
+
+ScanningDevice.beam_radius_x = ScanningDevice.beam_radius_x.getter(
+    lambda self: self._cpp_object.beam_radius_x
+)
+ScanningDevice.beam_radius_y = ScanningDevice.beam_radius_y.getter(
+    lambda self: self._cpp_object.beam_radius_y
 )
 
 

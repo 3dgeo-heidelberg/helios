@@ -4,7 +4,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iomanip>
 #include <limits>
+#include <sstream>
 #include <stdexcept>
 
 std::string
@@ -61,6 +63,52 @@ normalizeBeamRotation(double radians)
   return angle == 0.0 || angle == PI_2 ? 0.0 : angle;
 }
 
+double
+BeamOriginShift::apexDepth(double divergenceX_rad, double divergenceY_rad) const
+{
+  if (!std::isfinite(referencePosition_m))
+    throw std::invalid_argument("Beam reference position must be finite");
+  for (auto radius : { radiusX_m, radiusY_m })
+    if (radius && (!std::isfinite(*radius) || *radius < 0))
+      throw std::invalid_argument("Beam radii must be finite and nonnegative");
+  if (!enabled)
+    return 0.0;
+  if (!radiusX_m && !radiusY_m)
+    throw std::invalid_argument(
+      "Beam origin shift requires a reference radius");
+
+  // Each measured radius locates the apex relative to the reference plane.
+  auto distance = [](double radius, double divergence) {
+    double const length = radius / std::tan(divergence / 2);
+    if (!std::isfinite(length))
+      throw std::invalid_argument("Beam apex distance must be finite");
+    return length;
+  };
+  double const length = radiusX_m ? distance(*radiusX_m, divergenceX_rad)
+                                  : distance(*radiusY_m, divergenceY_rad);
+  constexpr double tol = 64 * std::numeric_limits<double>::epsilon();
+  if (radiusX_m && radiusY_m) {
+    double const other = distance(*radiusY_m, divergenceY_rad);
+    if (std::abs(length - other) > tol * std::max(length, other)) {
+      std::ostringstream error;
+      error << std::setprecision(17)
+            << "Beam radii imply distinct apex positions: x="
+            << referencePosition_m - length
+            << " m, y=" << referencePosition_m - other << " m";
+      throw std::invalid_argument(error.str());
+    }
+  }
+  double const depth = length - referencePosition_m;
+  if (!std::isfinite(depth) ||
+      depth < -tol * std::max(length, std::abs(referencePosition_m)))
+    throw std::invalid_argument(
+      "Beam apex must be finite and at or behind the emitter");
+  return std::abs(depth) <=
+             tol * std::max(length, std::abs(referencePosition_m))
+           ? 0.0
+           : depth;
+}
+
 namespace {
 struct TransverseBasis
 {
@@ -92,6 +140,7 @@ makeCartesianPattern(int quality,
                      double cutoff,
                      double tx,
                      double ty,
+                     double depth,
                      TransverseBasis const& basis)
 {
   /* An odd number of cells per axis preserves a central ray. Check counts
@@ -155,13 +204,15 @@ makeCartesianPattern(int quality,
                                   ? Rotation()
                                   : Rotation(Directions::forward, direction);
 
-      /* Separability gives the cell's power share and transverse patch area. */
-      result.push_back(
-        { rotation,
-          std::atan2(std::hypot(sx, sy), 1.0),
-          x.share * y.share,
-          (tx * (x.hi - x.lo)) * (ty * (y.hi - y.lo)),
-          CartesianCell{ x.mid, y.mid, x.lo, x.hi, y.lo, y.hi } });
+      /* Separability gives the cell's power share and transverse patch area.
+       * The launch offset is where the line from the apex crosses the emitter
+       * plane, one apex depth forward. */
+      result.push_back({ rotation,
+                         std::atan2(std::hypot(sx, sy), 1.0),
+                         x.share * y.share,
+                         (tx * (x.hi - x.lo)) * (ty * (y.hi - y.lo)),
+                         CartesianCell{ x.mid, y.mid, x.lo, x.hi, y.lo, y.hi },
+                         depth * (sx * basis.right + sy * basis.up) });
     }
   }
 
@@ -173,6 +224,7 @@ makePolarPattern(int quality,
                  double rhoMax,
                  double tangentX,
                  double tangentY,
+                 double depth,
                  TransverseBasis const& basis)
 {
   /* Build adjacent annuli outward from the central ray. */
@@ -219,7 +271,8 @@ makePolarPattern(int quality,
                             angle,
                             share,
                             areaFactor,
-                            PolarCell{ rho, innerRho, outerRho } });
+                            PolarCell{ rho, innerRho, outerRho },
+                            depth * (u * basis.right + v * basis.up) });
     }
 
     /* The next annulus starts at this annulus's outer boundary. */
@@ -258,6 +311,11 @@ makeSubrayPattern(BeamGeometry const& beam,
       throw std::invalid_argument("Sampling cone is not representable");
   }
 
+  if (!std::isfinite(beam.apexDepth_m) || beam.apexDepth_m < 0 ||
+      !std::isfinite(beam.apexDepth_m * std::hypot(settings.cutoff * tangentX,
+                                                   settings.cutoff * tangentY)))
+    throw std::invalid_argument("Beam launch footprint is not representable");
+
   /* Rotate physical slopes after scaling by the principal-axis divergences.
    * Keep the original basis for zero rotation to preserve existing results. */
   TransverseBasis basis;
@@ -270,7 +328,8 @@ makeSubrayPattern(BeamGeometry const& beam,
 
   if (settings.method == BeamSamplingMethod::Cartesian)
     return makeCartesianPattern(
-      quality, settings.cutoff, tangentX, tangentY, basis);
+      quality, settings.cutoff, tangentX, tangentY, beam.apexDepth_m, basis);
 
-  return makePolarPattern(quality, settings.cutoff, tangentX, tangentY, basis);
+  return makePolarPattern(
+    quality, settings.cutoff, tangentX, tangentY, beam.apexDepth_m, basis);
 }

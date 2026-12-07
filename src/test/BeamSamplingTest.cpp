@@ -267,3 +267,18 @@ TEST_CASE("Half turns retain distinct odd polar ray populations", "[beam]")
     REQUIRE(glm::length(direction - rotatedDirection) > 1e-8);
   }
 }
+
+TEST_CASE("Shifted sample lines meet at the common apex", "[beam]")
+{
+  BeamSamplingSettings settings;
+  settings.method =
+    GENERATE(BeamSamplingMethod::Cartesian, BeamSamplingMethod::Polar);
+  BeamGeometry geometry{ 0.12, 0.41, 0.73, 4.0 };
+  for (auto ray : makeSubrayPattern(geometry, settings)) {
+    auto direction = ray.rotation.applyTo(Directions::forward);
+    auto slope = direction / glm::dot(direction, Directions::forward);
+    REQUIRE(ray.launchOffset_m.y == 0);
+    REQUIRE(glm::length(ray.launchOffset_m - geometry.apexDepth_m * slope +
+                        geometry.apexDepth_m * Directions::forward) < 1e-13);
+  }
+}
