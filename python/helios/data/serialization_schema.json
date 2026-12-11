@@ -1222,8 +1222,7 @@
         "received_energy_min": {},
         "max_returns": {},
         "detector": {},
-        "head": {},
-        "full_waveform": {}
+        "head": {}
       }
     },
     "fields_helios_scanner_SingleScanner": {
