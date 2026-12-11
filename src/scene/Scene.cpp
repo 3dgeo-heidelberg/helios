@@ -316,12 +316,13 @@ Scene::doForceOnGround()
       LOG_DEBUG("Scene::doForceOnGround skipped part \"" + part->mId +
                 "\"\nIt has no vertices");
       continue;
-    } else { // Report search depth (forceOnGround) as debug info
-      std::stringstream ss;
-      ss << "Scene::doForceOnGround computing part \"" << part->mId << "\"\n"
-         << "Search depth is " << part->forceOnGround;
-      LOG_DEBUG(ss.str());
     }
+
+    std::stringstream ss;
+    ss << "Scene::doForceOnGround computing part \"" << part->mId << "\"\n"
+      << "Search depth is " << part->forceOnGround;
+    LOG_DEBUG(ss.str());
+
     // 2. Find minimum z vertex and pick first ground reference
     std::vector<Vertex*> vertices = part->getAllVertices();
     glm::dvec3 minzv = vertices[0]->pos; // First vertex as minz candidate
