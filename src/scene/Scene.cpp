@@ -10,6 +10,7 @@
 #include <glm/glm.hpp>
 #include <glm/gtx/string_cast.hpp>
 
+#include <algorithm>
 #include <chrono>
 #include <fstream>
 #include <unordered_set>
@@ -267,6 +268,16 @@ Scene::getAllVertices()
 void
 Scene::doForceOnGround()
 {
+  // 0. Nothing to do unless at least one part requests being forced on ground
+  bool const anyForced = std::any_of(
+    parts.begin(), parts.end(), [](std::shared_ptr<ScenePart> const& p) {
+      return p->forceOnGround != 0;
+    });
+  if (!anyForced) {
+    LOG_DEBUG("Scene::doForceOnGround skipped: no part has forceOnGround");
+    return;
+  }
+
   // 1. Find min and max vertices of ground scene parts
   std::vector<std::size_t> I; // Indices of ground parts
   std::vector<std::unique_ptr<SurfaceInspector::maths::Plane<double>>>
@@ -284,13 +295,14 @@ Scene::doForceOnGround()
     planes.push_back(nullptr);   // Null placeholder for best fitting plane
     part->computeCentroid(true); // True implies also store boundaries
   }
-  if (I.empty()) { // Check there is at least one ground part
+  if (I.empty()) {
+    // Problem: scene parts want ground, but there is none
     std::stringstream ss;
-    ss << "Scene::doForceGround could not compute nothing because there "
-       << "was no ground scene part available";
+    ss << "Scene::doForceOnGround: parts request forceOnGround but the "
+       << "scene has no ground part. No scene part translation done.";
     LOG_WARN(ss.str());
+    return;
   }
-
   // Compute remaining algorithm steps for each on ground scene part
   for (std::shared_ptr<ScenePart>& part : parts) {
     if (part->forceOnGround == 0) { // Ignore not on ground scene parts
@@ -298,6 +310,11 @@ Scene::doForceOnGround()
       ss << "Scene::doForceOnGround skipped part \"" << part->mId << "\"\n"
          << "Its forceOnGround attribute was 0";
       LOG_DEBUG(ss.str());
+      continue;
+    }
+    if (part->isNull() || part->mPrimitives.empty()) { // Nothing to translate
+      LOG_DEBUG("Scene::doForceOnGround skipped part \"" + part->mId +
+                "\"\nIt has no vertices");
       continue;
     } else { // Report search depth (forceOnGround) as debug info
       std::stringstream ss;
