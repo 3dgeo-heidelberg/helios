@@ -1,13 +1,28 @@
+#include <cmath>
 #include <iostream>
 
 #include <glm/gtx/norm.hpp>
-#include <glm/gtx/vector_angle.hpp>
 #include <logger_core.hpp>
 
 #include "maths/Directions.h"
 
 #include "MovingPlatform.h"
 #include "PrintUtils.h"
+
+namespace {
+/**
++ * @brief Signed angle (rad) in the XY plane that rotates \p from onto \p to
++ *  around +Z. Counter-clockwise (seen from above) is positive. Range
++ *  \f$(-\pi, \pi]\f$.
++ */
+double
+signedAngleXY(glm::dvec3 const& from, glm::dvec3 const& to)
+{
+  return std::atan2(from.x * to.y - from.y * to.x,  // |a||b| sin(phi)
+                    from.x * to.x + from.y * to.y); // |a||b| cos(phi)
+}
+}
+
 using namespace std;
 
 // ***  CONSTRUCTION / DESTRUCTION  *** //
@@ -52,57 +67,26 @@ MovingPlatform::doSimStep(int simFrequency_hz)
   }
 }
 
-// void MovingPlatform::prepareSimulation(int simFrequency_hz) {
-//   movePerSec_m_stepMagnitude =
-//       cfg_settings_movePerSec_m / (double)simFrequency_hz;
-// }
-
 void
 MovingPlatform::initLegManual()
 {
-  // Set Platform Orientation towards destination
-  double const eps = 0.025;
-  double angle =
-    glm::angle(glm::normalize(cached_vectorToTarget_xy), cached_dir_current_xy);
-  Rotation curr_r = getAttitude();
-  Rotation r = curr_r.applyTo(Rotation(Directions::up, angle));
-  if (angle > -eps && angle < eps) {
-    setAttitude(r);
-    return;
-  }
-  setAttitude(r);
-  angle =
-    glm::angle(glm::normalize(cached_vectorToTarget_xy), cached_dir_current_xy);
-  if (angle > eps) { // If direct computation failed
-    std::stringstream ss;
-    ss << "It was not possible to determine attitude with a single "
-       << "computation at MovingPlatform::initLegManual\n\t"
-       << "angle = " << angle << " but it should be below " << eps
-       << "\n\tUsing iterative computation instead";
-    LOG_WARN(ss.str());
-    initLegManualIterative();
-  }
-}
+  if (glm::length2(cached_vectorToTarget_xy) < 1e-12)
+    return; // No horizontal displacement - no heading to turn to
 
-void
-MovingPlatform::initLegManualIterative()
-{
-  try {
-    double angle = glm::angle(glm::normalize(cached_vectorToTarget_xy),
-                              glm::normalize(cached_dir_current_xy));
-    double stepSize = 0.025;
-    double heading_rad = 0;
-    while (angle > stepSize) {
-      heading_rad += angle;
-      Rotation r = Rotation(Directions::up, heading_rad);
-      this->setAttitude(r);
-      angle = glm::angle(glm::normalize(cached_vectorToTarget_xy),
-                         glm::normalize(cached_dir_current_xy));
-    }
-    LOG_INFO("Iterative mode was used for manual leg initialization "
-             "because default one failed for MovingPlatform");
-  } catch (std::exception& e) {
-    LOG_WARN(e.what());
+  double const angle =
+    signedAngleXY(cached_dir_current_xy, cached_vectorToTarget_xy);
+  setAttitude(Rotation(Directions::up, angle).applyTo(getAttitude()));
+
+  // Sanity check
+  double constexpr tolerance_rad = 1e-6;
+  double const residual =
+    signedAngleXY(cached_dir_current_xy, cached_vectorToTarget_xy);
+  if (!(std::fabs(residual) <= tolerance_rad)) {
+    std::stringstream ss;
+    ss << "MovingPlatform::initLegManual heading does not face the target "
+       << "after rotation (residual angle = " << residual << " rad, "
+       << "tolerance = " << tolerance_rad << " rad)";
+    LOG_WARN(ss.str());
   }
 }
 
