@@ -224,6 +224,14 @@ public:
    * @see filems::MeasurementWriter::setLasScale
    */
   void setMeasurementWriterLasScale(double const lasScale);
+  /**
+   * @see filems::MeasurementWriter::isWriteHitObjectClass
+   */
+  bool isMeasurementWriterWriteHitObjectClass() const;
+  /**
+   * @see filems::MeasurementWriter::setWriteHitObjectClass
+   */
+  void setMeasurementWriterWriteHitObjectClass(bool const writeHitObjectClass);
 
   // ***  FACADE TRAJECTORY WRITE METHODS  *** //
   // ***************************************** //

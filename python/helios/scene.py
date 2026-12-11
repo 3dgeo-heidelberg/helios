@@ -59,7 +59,7 @@ class Material(Model, UpdateableMixin, cpp_class=_helios.Material):
     :param reflectance: The reflectance of the material. This is used in the intensity calculation for returns on the respective scene parts.
     :param specularity: The specularity of the material. This is used in the intensity calculation for returns on the respective scene parts.
     :param specular_exponent: The specular exponent of the material. This is used in the intensity calculation for returns on the respective scene parts.
-    :param classification: The classification of the material. This is used to assign a classification value to points that hit the respective scene parts.
+    :param classification: The classification of the material. This is used to assign a classification value to points that hit the respective scene parts. The LAS/LAZ classification field holds values 0-255; points with other values are written there as 1 (Unclassified) and a warning is logged.
     :param ambient_components: The ambient components of the material. In .mtl files, this is the Ka component. This is used in the intensity calculation for returns on the respective scene parts.
     :param diffuse_components: The diffuse components of the material. In .mtl files, this is the Kd component. This is used in the intensity calculation for returns on the respective scene parts.
     :param specular_components: The specular components of the material. In .mtl files, this is the Ks component. This is used in the intensity calculation for returns on the respective scene parts.

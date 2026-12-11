@@ -3166,6 +3166,10 @@ PYBIND11_MODULE(_helios, m)
              std::shared_ptr<helios::filems::FMSWriteFacade>>
     fms_write_facade(m, "FMSWriteFacade");
   fms_write_facade.def(py::init<>())
+    .def_property(
+      "write_hit_object_class",
+      &helios::filems::FMSWriteFacade::isMeasurementWriterWriteHitObjectClass,
+      &helios::filems::FMSWriteFacade::setMeasurementWriterWriteHitObjectClass)
     .def("disconnect", &helios::filems::FMSWriteFacade::disconnect)
     .def("get_measurement_writer_output_path",
          [](helios::filems::FMSWriteFacade& self) {
