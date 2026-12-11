@@ -214,11 +214,16 @@ public:
 
   /**
    * @brief For each scene part which is flagged as forceOnGround, it will be
-   *  vertically translated to closest ground scene part.
+   *  vertically translated to closest ground scene part. If there is no
+   *  forceOnGround scene part, the algorithm is skipped.
    *
-   * This function requires that there is at least one scene part flagged as
-   *  ground, otherwise it is not possible to apply it. The algorithm can be
-   *  described in 5 steps:
+   * This function requires that if any part is forced, there must be at
+   * least one ground part, otherwise it is not possible to apply it.
+   *
+   * The algorithm can be described in 5 steps:
+   *
+   * 0. Check if there is any scene part requesting to be translated onto the
+   *    ground (forceOnGround).
    *
    * 1. For any ground scene part, find its min
    *    \f$a_i = (a_{ix}, a_{iy}, a_{iz})\f$ and max
