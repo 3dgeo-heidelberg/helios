@@ -5,11 +5,15 @@ from helios.survey import *
 from helios.utils import *
 
 import copy
+import json
+import logging
 import math
 import pytest
 from pydantic import ValidationError
 from helios import HeliosException
 import helios.platforms as platform_module
+import helios.logger
+import _helios
 
 EXPECTED_BEAM_DIRECTION_SIGNATURES = {
     "CANONICAL": np.array(
@@ -159,7 +163,9 @@ def test_load_csv_traj_reordering():
         "x",
         "y",
         "z",
-    ), f"Expected names: ('t', 'roll', 'pitch', 'yaw', 'x', 'y', 'z'), got {trajectory.dtype.names}"
+    ), (
+        f"Expected names: ('t', 'roll', 'pitch', 'yaw', 'x', 'y', 'z'), got {trajectory.dtype.names}"
+    )
 
 
 def test_load_interpolate_platform_invalid_id():
@@ -562,3 +568,91 @@ def test_interpolated_platform_regression_signature(interpolation_method):
         atol=1e-9,
         err_msg=f"{interpolation_method} beam_direction regression mismatch",
     )
+
+
+def _platform_facing_target_at(angle_deg):
+    p = _helios.MovingPlatform()
+    p.target_waypoint = [0.0, 0.0, 0.0]
+    a = math.radians(angle_deg)
+    # position setter refreshes the cached direction vectors
+    p.position = [10.0 * math.sin(a), -10.0 * math.cos(a), 0.0]
+    return p
+
+
+def _heading_error_deg(p):
+    d = p.cached_dir_current_xy
+    t = p.cached_vector_to_target_xy
+    n = math.hypot(t[0], t[1])
+    cos = (d[0] * t[0] + d[1] * t[1]) / n
+    return math.degrees(math.acos(max(-1.0, min(1.0, cos))))
+
+
+TURN_ANGLES = [0.0, 30.0, -30.0, 90.0, -90.0, 179.0, -179.0, 180.0]
+
+
+@pytest.mark.parametrize("angle_deg", TURN_ANGLES)
+def test_init_leg_manual_faces_target(angle_deg):
+    p = _platform_facing_target_at(angle_deg)
+    assert tuple(p.cached_dir_current_xy) == pytest.approx((0.0, 1.0, 0.0))
+    p.init_leg_manual()
+    assert _heading_error_deg(p) < 1e-6
+
+
+@pytest.mark.parametrize("angle_deg", TURN_ANGLES)
+def test_init_leg_manual_single_step_no_warning(angle_deg, tmp_path):
+    """Turning in either direction must not need the iterative fallback."""
+    logfile = tmp_path / "helios.log"
+    helios.logger.configure_logging(
+        helios.logger.LoggingConfig(
+            level=logging.WARNING, stdout=False, logfile=logfile
+        ),
+        force=True,
+    )
+    try:
+        _platform_facing_target_at(angle_deg).init_leg_manual()
+    finally:
+        helios.logger.shutdown_logging()
+
+    messages = (
+        [
+            json.loads(line).get("message", "")
+            for line in logfile.read_text().splitlines()
+        ]
+        if logfile.exists()
+        else []
+    )
+    assert not any("not possible to determine attitude" in m for m in messages)
+
+
+def test_init_leg_manual_vertical_leg_keeps_heading():
+    p = _helios.MovingPlatform()
+    p.target_waypoint = [0.0, 0.0, 5.0]
+    p.position = [0.0, 0.0, 0.0]
+    p.init_leg_manual()
+    q = p.attitude
+    assert all(math.isfinite(v) for v in (q.q0, q.q1, q.q2, q.q3))
+
+
+@pytest.mark.parametrize("angle_deg", [-120.0, -30.0, 60.0, 179.9])
+def test_init_leg_manual_tilted_platform(angle_deg, tmp_path):
+    """Yaw is applied around world +Z - exact heading even with roll/pitch"""
+    p = _platform_facing_target_at(angle_deg)
+    p.attitude = _helios.Rotation([1.0, 1.0, 0.0], math.radians(30.0))
+    p.position = p.position
+    z_before = p.cached_dir_current[2]
+
+    logfile = tmp_path / "helios.log"
+    helios.logger.configure_logging(
+        helios.logger.LoggingConfig(
+            level=logging.WARNING, stdout=False, logfile=logfile
+        ),
+        force=True,
+    )
+    try:
+        p.init_leg_manual()
+    finally:
+        helios.logger.shutdown_logging()
+
+    assert _heading_error_deg(p) < 1e-5
+    assert p.cached_dir_current[2] == pytest.approx(z_before, abs=1e-12)
+    assert not logfile.exists() or not logfile.read_text().strip()
