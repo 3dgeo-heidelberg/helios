@@ -320,7 +320,7 @@ Scene::doForceOnGround()
 
     std::stringstream ss;
     ss << "Scene::doForceOnGround computing part \"" << part->mId << "\"\n"
-      << "Search depth is " << part->forceOnGround;
+       << "Search depth is " << part->forceOnGround;
     LOG_DEBUG(ss.str());
 
     // 2. Find minimum z vertex and pick first ground reference
