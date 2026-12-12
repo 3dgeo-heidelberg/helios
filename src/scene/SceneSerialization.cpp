@@ -5,6 +5,7 @@
 #include <KDGroveSubject.h>
 #include <KDTreeFactoryMaker.h>
 #include <KDTreeNodeRoot.h>
+#include <LeafAngleDistribution.h>
 #include <scene/primitives/AABB.h>
 #include <scene/primitives/DetailedVoxel.h>
 #include <scene/primitives/Triangle.h>
@@ -31,6 +32,24 @@
 #include <unordered_map>
 
 namespace {
+void
+writeHeader(std::ostream& out)
+{
+  out.write("HELIOSSC", 8);
+  std::uint32_t const version = 2;
+  out.write(reinterpret_cast<char const*>(&version), sizeof(version));
+}
+void
+readHeader(std::istream& in)
+{
+  char magic[8] = {};
+  std::uint32_t version = 0;
+  in.read(magic, 8);
+  in.read(reinterpret_cast<char*>(&version), sizeof(version));
+  if (!in || std::string(magic, 8) != "HELIOSSC" || version != 2)
+    throw HeliosException("Unsupported scene format; regenerate the binary "
+                          "scene from source assets");
+}
 
 bool
 isLikelyZlibStream(std::istream& in)
@@ -133,18 +152,16 @@ struct VertexDTO
   }
 };
 
-struct LadLutDTO
+struct LeafAngleDistributionDTO
 {
-  std::vector<double> X;
-  std::vector<double> Y;
-  std::vector<double> Z;
-  std::vector<double> G;
-  std::vector<double> angles;
+  std::string name;
+  std::vector<double> inclinations;
+  std::vector<double> density;
 
   template<class Archive>
   void serialize(Archive& ar)
   {
-    ar(X, Y, Z, G, angles);
+    ar(name, inclinations, density);
   }
 };
 
@@ -156,13 +173,11 @@ struct MaterialDTO
   std::string matFilePath;
   std::string map_Kd;
   double reflectance = std::numeric_limits<double>::quiet_NaN();
-  double specularity = 0.0;
+  bool isDirectionIndependent = false;
+  double ks = 0.0;
   double specularExponent = 10.0;
   int classification = 0;
   std::string spectra;
-  float ka[4] = { 0, 0, 0, 0 };
-  float kd[4] = { 0, 0, 0, 0 };
-  float ks[4] = { 0, 0, 0, 0 };
 
   template<class Archive>
   void serialize(Archive& ar)
@@ -173,22 +188,11 @@ struct MaterialDTO
        matFilePath,
        map_Kd,
        reflectance,
-       specularity,
+       ks,
        specularExponent,
        classification,
        spectra,
-       ka[0],
-       ka[1],
-       ka[2],
-       ka[3],
-       kd[0],
-       kd[1],
-       kd[2],
-       kd[3],
-       ks[0],
-       ks[1],
-       ks[2],
-       ks[3]);
+       isDirectionIndependent);
   }
 };
 
@@ -256,8 +260,8 @@ struct PartDTO
   double onRayIntersectionArgument = 0.0;
   bool randomShift = false;
 
-  bool hasLadLut = false;
-  LadLutDTO ladLut;
+  bool hasLad = false;
+  LeafAngleDistributionDTO lad;
 
   DVec3DTO origin;
   RotationDTO rotation;
@@ -286,8 +290,8 @@ struct PartDTO
        onRayIntersectionMode,
        onRayIntersectionArgument,
        randomShift,
-       hasLadLut,
-       ladLut,
+       hasLad,
+       lad,
        origin,
        rotation,
        scale,
@@ -383,7 +387,7 @@ struct SceneDTO
   std::string assetId;
   std::string assetName;
   std::string sourceFilePath;
-  double defaultReflectance = 50.0;
+  double defaultReflectance = 0.5;
 
   bool hasBBox = false;
   DVec3DTO bboxMin;
@@ -523,15 +527,12 @@ toDTO(Material const& m)
   dto.matFilePath = m.matFilePath;
   dto.map_Kd = m.map_Kd;
   dto.reflectance = m.reflectance;
-  dto.specularity = m.specularity;
+  dto.ks = m.ks;
   dto.specularExponent = m.specularExponent;
   dto.classification = m.classification;
   dto.spectra = m.spectra;
-  for (int i = 0; i < 4; ++i) {
-    dto.ka[i] = m.ka[i];
-    dto.kd[i] = m.kd[i];
-    dto.ks[i] = m.ks[i];
-  }
+  m.validate();
+  dto.isDirectionIndependent = m.isDirectionIndependent;
   return dto;
 }
 
@@ -545,40 +546,31 @@ fromDTO(MaterialDTO const& dto)
   m->matFilePath = dto.matFilePath;
   m->map_Kd = dto.map_Kd;
   m->reflectance = dto.reflectance;
-  m->specularity = dto.specularity;
+  m->ks = dto.ks;
   m->specularExponent = dto.specularExponent;
   m->classification = dto.classification;
   m->spectra = dto.spectra;
-  for (int i = 0; i < 4; ++i) {
-    m->ka[i] = dto.ka[i];
-    m->kd[i] = dto.kd[i];
-    m->ks[i] = dto.ks[i];
-  }
+  m->isDirectionIndependent = dto.isDirectionIndependent;
+  m->validate();
   return m;
 }
 
-inline LadLutDTO
-toDTO(LadLut const& lad)
+inline LeafAngleDistributionDTO
+toDTO(LeafAngleDistribution const& lad)
 {
-  LadLutDTO dto;
-  dto.X = lad.X;
-  dto.Y = lad.Y;
-  dto.Z = lad.Z;
-  dto.G = lad.G;
-  dto.angles = lad.angles;
+  LeafAngleDistributionDTO dto;
+  dto.name = lad.getName();
+  dto.inclinations = lad.getInclinations();
+  dto.density = lad.getDensity();
   return dto;
 }
 
-inline std::shared_ptr<LadLut>
-fromDTO(LadLutDTO const& dto)
+inline std::shared_ptr<LeafAngleDistribution const>
+fromDTO(LeafAngleDistributionDTO const& dto)
 {
-  std::shared_ptr<LadLut> lad = std::make_shared<LadLut>();
-  lad->X = dto.X;
-  lad->Y = dto.Y;
-  lad->Z = dto.Z;
-  lad->G = dto.G;
-  lad->angles = dto.angles;
-  return lad;
+  // Tables are rebuilt from the density at the bin centres
+  return std::make_shared<LeafAngleDistribution const>(
+    dto.inclinations, dto.density, dto.name);
 }
 
 inline PrimitiveKindDTO
@@ -725,9 +717,9 @@ partToDTO(std::shared_ptr<ScenePart> const& part,
     dto.boundMax = toDTO(part->bound->getMax());
   }
 
-  if (part->ladlut != nullptr) {
-    dto.hasLadLut = true;
-    dto.ladLut = toDTO(*part->ladlut);
+  if (part->lad != nullptr) {
+    dto.hasLad = true;
+    dto.lad = toDTO(*part->lad);
   }
 
   if (DynObject const* dynObj = dynamic_cast<DynObject const*>(part.get())) {
@@ -800,8 +792,8 @@ partFromDTO(PartDTO const& dto)
       std::make_shared<AABB>(fromDTO(dto.boundMin), fromDTO(dto.boundMax));
   }
 
-  if (dto.hasLadLut) {
-    part->ladlut = fromDTO(dto.ladLut);
+  if (dto.hasLad) {
+    part->lad = fromDTO(dto.lad);
   }
 
   if (DynObject* dynObj = dynamic_cast<DynObject*>(part.get())) {
@@ -1307,6 +1299,7 @@ Scene::saveCereal(std::string const& path, int const compressionLevel) const
 
   int const normalizedLevel = normalizeCompressionLevel(compressionLevel);
   if (normalizedLevel == 0) {
+    writeHeader(ofs);
     cereal::BinaryOutputArchive archive(ofs);
     archive(dto);
     return;
@@ -1317,6 +1310,7 @@ Scene::saveCereal(std::string const& path, int const compressionLevel) const
   compressedOut.push(boost::iostreams::zlib_compressor(zp));
   compressedOut.push(ofs);
 
+  writeHeader(compressedOut);
   cereal::BinaryOutputArchive archive(compressedOut);
   archive(dto);
   compressedOut.reset();
@@ -1336,10 +1330,12 @@ Scene::loadCereal(std::string const& path)
     boost::iostreams::filtering_istream compressedIn;
     compressedIn.push(boost::iostreams::zlib_decompressor());
     compressedIn.push(ifs);
+    readHeader(compressedIn);
     cereal::BinaryInputArchive archive(compressedIn);
     archive(dto);
     compressedIn.reset();
   } else {
+    readHeader(ifs);
     cereal::BinaryInputArchive archive(ifs);
     archive(dto);
   }

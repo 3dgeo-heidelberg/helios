@@ -96,7 +96,7 @@ If the same setting is defined in a template and in a leg which uses the templat
         <!-- platform: quadcopter, deflector: rotating, stop and turn-mode
             OPTIONAL: detectorSettings and FWFSettings, examples below
                 <detectorSettings accuracy_m="0.001" rangeMin_m="1.5" rangeMax_m="200"/>
-                <FWFSettings winSize_ns="1.5" beamSampleQuality="3"/> -->
+                <FWFSettings peakWindow_ns="1.5" beamSampleQuality="3"/> -->
                     <!-- leg000 -->
             <leg>
                 <platformSettings template="platform1" x="-80.0" y="-50.0"/>
@@ -140,7 +140,7 @@ This would be the confugration for the current default settings:
 
 .. code-block:: xml
 
-    <FWFSettings beamSampleQuality="3" binSize_ns="0.25" winSize_ns="1"/>
+    <FWFSettings beamSampleQuality="3" sampleSpacing_ns="0.25" peakWindow_ns="1"/>
 
 Leg definition 
 ^^^^^^^^^^^^^^
@@ -198,7 +198,7 @@ The fourth leg starts again from the very beginning. Since all legs are defined 
         <!-- Default scanner settings: -->
         <scannerSettings id="scaset" active="true" pulseFreq_hz="70000" scanAngle_deg="60" scanFreq_hz="50" />
         <survey name="interpolated_trajectory_als" scene="data/scenes/demo/interpolated_trajectory.xml#interpolated_trajectory_demo" platform="interpolated" basePlatform="data/platforms.xml#sr22" scanner="data/scanners_als.xml#leica_als50-ii">
-        <FWFSettings beamSampleQuality="3" binSize_ns="0.25" winSize_ns="1"/>
+        <FWFSettings beamSampleQuality="3" sampleSpacing_ns="0.25" peakWindow_ns="1"/>
             <!-- Leg which interpolates the full trajectory -->
         <leg>
                 <platformSettings 
@@ -424,6 +424,15 @@ There are three modes available for handling ray intersections with DetailedVoxe
 2. Scaled mode (``<param type="string" key="intersectionMode" value="scaled" />`` with a scaling factor defined like ``<param type="double" key="intersectionArgument" value="0.5" />``)
 3. Fixed mode (``<param type="string" key="intersectionMode" value="fixed" />``)
 
+In transmittive mode, the leaf angle distribution is set with the ``lad`` parameter, either as a predefined distribution (``planophile``, ``erectophile``, ``plagiophile``, ``extremophile``, ``spherical``, ``uniform``) or as the path to a file with one ``inclination_deg,g_L`` pair per line (example: ``data/lad/ellipsoidal_tomato.txt``):
+
+.. code-block:: xml
+
+    <param type="string" key="lad" value="planophile" />
+
+If ``lad`` is not given, the ``#lad_type`` from the header of the VOX file is used if it names a predefined distribution, and the spherical distribution otherwise.
+The former ``ladlut`` parameter for look-up tables is no longer supported and raises an error.
+
 For detailed information about the VOX file format and the different intersection modes, refer to the Python documentation: `Scene - VOX files <scene.ipynb#4)-VOX-files>`_
 
 
@@ -494,13 +503,6 @@ The ``matname`` parameter specifies a specific material (here: "leaves") in the 
 
     <param type="string" key="matfile" value="data/sceneparts/arbaro/tree.mtl" />
     <param type="string" key="matname" value="leaves" />
-
-Furthermore, voxel material also supports uniform randomization. For this, a number of random materials and a random range has to be specified:
-
-.. code-block:: xml
-
-    <param type="integer" key="randomMaterials" value="5" />
-    <param type="double" key="randomRange" value="0.1" />
 
 Read more about materials including custom HELIOS parameters on the page :doc:`Full waveform and intensity modelling <../intensity_fwf>`.
 
