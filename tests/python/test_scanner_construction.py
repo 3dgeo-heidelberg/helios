@@ -4,7 +4,7 @@ import _helios
 import numpy as np
 import pytest
 
-from helios import ExecutionSettings, FullWaveformSettings, Rotation, units
+from helios import ExecutionSettings, Rotation, units
 from helios.platforms import StaticPlatform
 from helios.scanner import (
     BeamDeflector,
@@ -91,7 +91,6 @@ def test_single_scanner_construction_and_backend_propagation():
             rotation_axis=(0, 0, 1),
             rotation_speed_max=60 * units.deg / units.s,
         ),
-        full_waveform=FullWaveformSettings(beam_sample_quality=3),
     )
     scanner = SingleScanner(device=device)
 
@@ -99,7 +98,6 @@ def test_single_scanner_construction_and_backend_propagation():
     assert scanner.device.pulse_length == pytest.approx(5e-9)
     assert scanner.device.wavelength == pytest.approx(1064e-9)
     assert scanner.device.atmospheric_visibility == 23_000.0
-    assert scanner.device.full_waveform.window_size == pytest.approx(1.25e-9)
 
     scanner.device.pulse_length = 8 * units.ns
     assert scanner._cpp_object.device.pulse_length == pytest.approx(8e-9)

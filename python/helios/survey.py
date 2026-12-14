@@ -446,6 +446,12 @@ class Survey(Model, cpp_class=_helios.Survey):
         )
 
         survey = cls._from_cpp(_cpp_survey)
+        # Full-waveform settings belong to the survey in the Python API. The
+        # native survey loader stores them on the scanner, so copy them into
+        # the survey-owned settings before returning the model.
+        survey.full_waveform_settings = FullWaveformSettings._from_cpp(
+            _cpp_survey.scanner.FWF_settings
+        )
         survey._is_loaded_from_xml = True
         survey.scene._is_loaded_from_xml = True
         survey._disable_yaml_serialization_for_descendants()

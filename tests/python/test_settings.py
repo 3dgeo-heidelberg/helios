@@ -221,7 +221,7 @@ def test_fullwaveform_settings_from_xml_are_converted_to_seconds(tmp_path):
     xml_file.write_text(xml, encoding="utf-8")
 
     survey = Survey.from_xml(xml_file)
-    settings = survey.scanner.device.full_waveform
+    settings = survey.full_waveform_settings
 
     assert settings.bin_size == pytest.approx(0.2e-9)
     assert settings.window_size == pytest.approx(0.4e-9)
