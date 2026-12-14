@@ -1595,7 +1595,6 @@ PYBIND11_MODULE(_helios, m)
     .def("apply_settings", &MovingPlatform::applySettings)
     .def("do_sim_step", &MovingPlatform::doSimStep)
     .def("init_leg_manual", &MovingPlatform::initLegManual)
-    .def("init_leg_manual_interactive", &MovingPlatform::initLegManualIterative)
     .def("waypoint_reached", &MovingPlatform::waypointReached)
     .def("can_move", &MovingPlatform::canMove)
     .def("clone", &MovingPlatform::clone);
