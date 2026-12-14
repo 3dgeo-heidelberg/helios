@@ -55,6 +55,11 @@ In Python, the divergences of an existing ``Scanner`` instance can be changed be
 
 Both divergences must be finite and strictly between zero and pi radians. Setters refresh the sampling geometry. Invalid updates preserve the previous beam. Each channel owns its own pair and sampling table.
 
+.. figure:: img/beam_shape.svg
+   :align: center
+   :alt: Helios beam approximation
+   :width: 100%
+
 Beam footprint rotation
 ^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -261,6 +266,17 @@ For cell bounds :math:`[u_0,u_1]\times[v_0,v_1]`, the power share and transverse
 The Cartesian cutoff is rectangular, while the polar cutoff is elliptical. Their captured power fractions are respectively
 :math:`\operatorname{erf}(\sqrt2c)^2` and :math:`1-\exp(-2c^2)`. Shares are fractions of the whole Gaussian and are never renormalized to sum to one. Equal quality settings imply different ray counts and computational costs.
 
+.. figure:: img/sampling_methods.svg
+   :align: center
+   :alt: Polar and Cartesian sampling methods in different configurations
+   :width: 100%
+
+.. figure:: img/sampling_factor.svg
+   :align: center
+   :alt: Sampled power share s vs. beamSamplingFactor k
+   :width: 100%
+
+
 Strongly elliptical footprints
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -362,9 +378,10 @@ Its reference is the peak at zero and its onset is at :math:`-2\rho`. The altern
 
 The Gaussian is centered at zero and retains its negative-offset tail. Both shapes have an analytic peak of 1.
 
-.. figure:: img/outgoing_waveform.png
-   :alt: Time-domain pulse shape
+.. figure:: img/pulse_shapes.svg
    :align: center
+   :alt: Time-domain pulse shapes
+   :width: 100%
 
 Calculating the detector signal
 -------------------------------
@@ -379,10 +396,10 @@ For gamma, automatic bounds extend from the nearest return minus :math:`2\rho` t
 The grid starts at the nearest return plus the pulse's lower recording bound, without rounding this origin to a multiple of the sample spacing. For gamma pulses this is exactly the nearest return; Gaussian and sampled pulses retain any leading flank before their reference. The upper bound rounds outwards to a grid point relative to this origin. Translating all returns translates the grid by the same amount. ``max_recording_span`` (XML: ``maxRecordingSpan_ns``), if positive, caps the interval from its first sample without including a sample beyond the cap. Distant returns increase sample count and memory, never the sample spacing. Allocation/index overflow raises an error rather than silently reducing resolution.
 
 
-.. figure:: img/onevpeak.png
+.. figure:: img/waveform.svg
+   :align: center
    :alt: Full waveform example with one peak
    :width: 100%
-   :align: center
 
 Peak extraction and timing reference
 ------------------------------------
@@ -391,10 +408,6 @@ The existing neighborhood and amplitude-threshold checks operate on the summed s
 
 Waveform export retains its existing layout. Endpoint metadata is physical round-trip time in nanoseconds, calculated from the recorded range coordinates using :math:`t=2x/c`. It is unaffected by range correction. As before, export requires an accepted return, and optional waveform noise is added after point extraction.
 
-.. figure:: img/threevpeaks.png
-   :alt: Full waveform example with three peaks
-   :width: 100%
-   :align: center
 
 Configuration migration
 -----------------------
