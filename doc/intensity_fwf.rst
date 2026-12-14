@@ -60,6 +60,8 @@ Both divergences must be finite and strictly between zero and pi radians. Setter
    :alt: Helios beam approximation
    :width: 100%
 
+Helios considers a cone model, i.e., the far-field form of a non-astigmatic Gaussian beam with elliptical cross section. The beam radius at the :math:`1/e^2` intensity boundary follows :math:`w(z) \sim z\tan\theta`, where :math:`\theta` is the divergence half-angle along the :math:`z`-axis. The default cone starts at a point at the emitter, which can limit near-field sampling for beams with a finite waist. When beam origin shifting is enabled, Helios places a virtual cone apex so the cone matches the specified beam radius :math:`w(z_0)` at axial distance :math:`z_0`. Each subray then starts where its line from the virtual apex :math:`z'_0` crosses the emitter plane. See `Finite launch footprint`_ for configuration examples.
+
 Beam footprint rotation
 ^^^^^^^^^^^^^^^^^^^^^^^
 
