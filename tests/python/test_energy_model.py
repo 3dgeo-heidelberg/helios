@@ -286,6 +286,11 @@ def test_shifted_subrays_share_apex_and_retain_gaussian_weights(
         if launch_radius:
             with pytest.raises(ValueError, match="launch point"):
                 device.energy_model.compute_target_area(launch_radius / 2, i)
+            # A caller's norm can round below the C++ launch radius.
+            rounded_range = math.nextafter(launch_radius, 0.0)
+            assert device.energy_model.compute_target_area(
+                rounded_range, i
+            ) == pytest.approx(ray.area_factor * depth**2, rel=1e-12)
         for z in [0, reference, 100.0]:
             r = math.hypot(z, (depth + z) * math.tan(ray.angle_rad))
             if z == 0:

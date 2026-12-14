@@ -3,6 +3,7 @@
 #include <scanner/ScanningDevice.h>
 #include <util/HeliosException.h>
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <maths/ModifiedPhong.h>
@@ -44,9 +45,13 @@ apexRange(Subray const& ray, double depth, double range)
     return range;
   double const launchRadius =
     std::hypot(ray.launchOffset_m.x, ray.launchOffset_m.z);
-  if (!std::isfinite(range) || range < launchRadius)
+  // The caller and this calculation can round the same norm differently.
+  double const tolerance =
+    4 * std::numeric_limits<double>::epsilon() * launchRadius;
+  if (!std::isfinite(range) || range < 0 || launchRadius - range > tolerance)
     throw std::invalid_argument(
       "Target range does not reach the subray launch point");
+  range = std::max(range, launchRadius);
   if (launchRadius == 0)
     return depth + range;
   // The emitter's perpendicular distance to the subray line is depth *
