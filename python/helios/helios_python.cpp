@@ -999,7 +999,6 @@ PYBIND11_MODULE(_helios, m)
 
     .def_readwrite("name", &Material::name)
     .def_readwrite("is_ground", &Material::isGround)
-    .def_readwrite("use_vertex_colors", &Material::useVertexColors)
     .def_readwrite("mat_file_path", &Material::matFilePath)
     .def_property(
       "reflectance",
@@ -1030,7 +1029,6 @@ PYBIND11_MODULE(_helios, m)
       })
     .def_readwrite("classification", &Material::classification)
     .def_readwrite("spectra", &Material::spectra)
-    .def_readwrite("map_kd", &Material::map_Kd)
     .def_readwrite("is_direction_independent",
                    &Material::isDirectionIndependent);
 

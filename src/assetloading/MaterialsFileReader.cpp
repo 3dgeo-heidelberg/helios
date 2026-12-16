@@ -145,8 +145,6 @@ MaterialsFileReader::loadMaterials(std::string filePathString)
       } else if (lineParts[0] == "Ns" && lineParts.size() >= 2) {
         // Read specular exponent
         newMat.specularExponent = boost::lexical_cast<double>(lineParts[1]);
-      } else if (lineParts[0] == "map_Kd" && lineParts.size() >= 2) {
-        newMat.map_Kd = lineParts[1];
       }
       // ####### END Wavefront .mtl standard attributes #########
 
@@ -190,11 +188,6 @@ MaterialsFileReader::loadMaterials(std::string filePathString)
                   lineParts[1].begin(),
                   ::tolower);
         newMat.isGround = lineParts[1] == "true" || lineParts[1] == "1";
-      }
-
-      else if (lineParts[0] == "helios_useVertexColors" &&
-               lineParts.size() >= 2) {
-        newMat.useVertexColors = boost::lexical_cast<bool>(lineParts[1]);
       } else if (lineParts[0] == "helios_classification" &&
                  lineParts.size() >= 2) {
         newMat.classification = boost::lexical_cast<int>(lineParts[1]);

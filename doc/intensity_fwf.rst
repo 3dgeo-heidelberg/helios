@@ -732,7 +732,7 @@ Modified Phong migration
 ------------------------
 
 Surface scattering uses Lafortune and Willems (1994), *Using the Modified Phong BRDF for Physically Based Rendering*. ``ks`` is a mixture weight. ``kd = 1-ks``. The absolute coefficients are reflectance times these weights. Reflectance is fractional [0,1] in MTL and Python. Only spectral library input
-uses percentages. Defaults are 0.5 reflectance, zero ks, and exponent 10. Regenerate old serialized documents and binary scenes (version 2).
+uses percentages. Defaults are 0.5 reflectance, zero ks, and exponent 10.
 
 Per-return evaluation cutoff
 ----------------------------

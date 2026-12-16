@@ -2,6 +2,7 @@ import copy
 import json
 import os
 import shutil
+import struct
 from pathlib import Path
 
 import numpy as np
@@ -1327,6 +1328,10 @@ def test_scene_bundle_copies_material_files_from_loaded_scene_part(tmp_path):
     staged_mtl = tmp_path / source_mtl.name
     shutil.copy2(source_obj, staged_obj)
     shutil.copy2(source_mtl, staged_mtl)
+    texture = tmp_path / "diffuse.png"
+    texture.write_bytes(b"texture data")
+    with staged_mtl.open("a", encoding="utf-8") as handle:
+        handle.write("\nmap_Kd diffuse.png\nhelios_useVertexColors true\n")
 
     scene_part = ScenePart.from_obj(staged_obj)
     scene = StaticScene(scene_parts=[scene_part])
@@ -1358,6 +1363,8 @@ def test_scene_bundle_copies_material_files_from_loaded_scene_part(tmp_path):
 
     mtl_files = sorted(bundle_dir.glob("*.mtl"))
     assert [path.name for path in mtl_files] == [source_mtl.name]
+    assert "map_Kd diffuse.png" in mtl_files[0].read_text(encoding="utf-8")
+    assert (bundle_dir / texture.name).read_bytes() == texture.read_bytes()
 
 
 def test_to_bundle_passes_binary_flag(tmp_path):
@@ -1380,7 +1387,9 @@ def test_from_binary_stores_provenance(tmp_path):
         scene_parts=[ScenePart.from_obj("data/sceneparts/basic/box/box100.obj", id=4)]
     )
     binary_path = tmp_path / "scene.bin"
-    scene.to_binary(binary_path)
+    scene.to_binary(binary_path, compression_level=0)
+    with binary_path.open("rb") as stream:
+        assert stream.read(12) == struct.pack("=8sI", b"HELIOSSC", 1)
 
     loaded = StaticScene.from_binary(binary_path)
     assert loaded._provenance["constructor"]["method"] == "from_binary"
@@ -1412,12 +1421,16 @@ def test_material_document_roundtrip_and_old_major_rejected(tmp_path):
 
 @pytest.mark.parametrize("compressed", [False, True])
 @pytest.mark.parametrize(
-    "payload", [b"legacy scene payload", b"HELIOSSC\x01\x00\x00\x00"]
+    "payload",
+    [
+        struct.pack("=8sI", b"INVALID!", 1),
+        struct.pack("=8sI", b"HELIOSSC", 2),
+    ],
 )
-def test_binary_scene_rejects_old_or_unsupported_format(tmp_path, compressed, payload):
+def test_binary_scene_rejects_invalid_header(tmp_path, compressed, payload):
     import zlib
 
-    path = tmp_path / "old.bin"
+    path = tmp_path / "invalid.bin"
     path.write_bytes(zlib.compress(payload) if compressed else payload)
     import _helios
 

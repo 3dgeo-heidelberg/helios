@@ -32,21 +32,25 @@
 #include <unordered_map>
 
 namespace {
+constexpr char sceneMagic[] = "HELIOSSC";
+constexpr std::uint32_t sceneFormatVersion = 1;
+
 void
 writeHeader(std::ostream& out)
 {
-  out.write("HELIOSSC", 8);
-  std::uint32_t const version = 2;
-  out.write(reinterpret_cast<char const*>(&version), sizeof(version));
+  out.write(sceneMagic, sizeof(sceneMagic) - 1);
+  out.write(reinterpret_cast<char const*>(&sceneFormatVersion),
+            sizeof(sceneFormatVersion));
 }
 void
 readHeader(std::istream& in)
 {
-  char magic[8] = {};
+  char magic[sizeof(sceneMagic) - 1] = {};
   std::uint32_t version = 0;
-  in.read(magic, 8);
+  in.read(magic, sizeof(magic));
   in.read(reinterpret_cast<char*>(&version), sizeof(version));
-  if (!in || std::string(magic, 8) != "HELIOSSC" || version != 2)
+  if (!in || std::string(magic, sizeof(magic)) != sceneMagic ||
+      version != sceneFormatVersion)
     throw HeliosException("Unsupported scene format; regenerate the binary "
                           "scene from source assets");
 }
@@ -169,9 +173,7 @@ struct MaterialDTO
 {
   std::string name = "default";
   bool isGround = false;
-  bool useVertexColors = false;
   std::string matFilePath;
-  std::string map_Kd;
   double reflectance = std::numeric_limits<double>::quiet_NaN();
   bool isDirectionIndependent = false;
   double ks = 0.0;
@@ -184,9 +186,7 @@ struct MaterialDTO
   {
     ar(name,
        isGround,
-       useVertexColors,
        matFilePath,
-       map_Kd,
        reflectance,
        ks,
        specularExponent,
@@ -523,9 +523,7 @@ toDTO(Material const& m)
   MaterialDTO dto;
   dto.name = m.name;
   dto.isGround = m.isGround;
-  dto.useVertexColors = m.useVertexColors;
   dto.matFilePath = m.matFilePath;
-  dto.map_Kd = m.map_Kd;
   dto.reflectance = m.reflectance;
   dto.ks = m.ks;
   dto.specularExponent = m.specularExponent;
@@ -542,9 +540,7 @@ fromDTO(MaterialDTO const& dto)
   std::shared_ptr<Material> m = std::make_shared<Material>();
   m->name = dto.name;
   m->isGround = dto.isGround;
-  m->useVertexColors = dto.useVertexColors;
   m->matFilePath = dto.matFilePath;
-  m->map_Kd = dto.map_Kd;
   m->reflectance = dto.reflectance;
   m->ks = dto.ks;
   m->specularExponent = dto.specularExponent;

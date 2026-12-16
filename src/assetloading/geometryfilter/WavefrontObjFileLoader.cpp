@@ -270,7 +270,6 @@ WavefrontObjFileLoader::loadObj(std::string const& pathString, bool const yIsUp)
     std::vector<glm::dvec2> texcoords;
     std::string currentMat = "default";
     Material mat;
-    mat.useVertexColors = true;
     mat.matFilePath = filePath.string();
     materials[currentMat] = std::make_shared<Material>(mat);
     std::string line;

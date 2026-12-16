@@ -870,7 +870,6 @@ readOpen3DMeshScenePart(const double* verticesData,
 
   auto mat = std::make_shared<Material>();
   mat->name = "default";
-  mat->useVertexColors = hasColors;
   loader.materials[mat->name] = mat;
 
   loader.primsOut->mPrimitives.reserve(nTriangles);

@@ -75,7 +75,6 @@ populateMixedScene(Scene& scene)
   sharedMat->specularExponent = 6.0;
   sharedMat->classification = 2;
   sharedMat->isGround = false;
-  sharedMat->useVertexColors = true;
 
   auto detailedMat = std::make_shared<Material>();
   detailedMat->name = "detailed";
@@ -382,8 +381,7 @@ TEST_CASE("SceneSerialization: compression levels and validation")
   }
 }
 
-TEST_CASE("Binary scene rejects obsolete headers and preserves scattering",
-          "[serialization][material]")
+TEST_CASE("Binary scene preserves scattering", "[serialization][material]")
 {
   Scene scene;
   populateMixedScene(scene);
@@ -395,13 +393,6 @@ TEST_CASE("Binary scene rejects obsolete headers and preserves scattering",
     REQUIRE(restored.primitives[0]->material->isDirectionIndependent);
     REQUIRE(restored.primitives[0]->material->ks == 0.23);
   }
-  TempArchivePath old("material_old");
-  {
-    std::ofstream out(old.path, std::ios::binary);
-    out << "old binary scene layout";
-  }
-  Scene restored;
-  REQUIRE_THROWS(restored.loadCereal(old.path.string()));
 }
 
 TEST_CASE("Spectral loading preserves explicit scattering",

@@ -78,13 +78,6 @@ DetailedVoxelLoader::loadDv(std::string const& pathString,
   // Prepare default material
   Material mat;
   materials[mat.name] = std::make_shared<Material>(mat);
-  // Legacy default material for vegetation studies commented below
-  /*mat.isGround = false;
-  mat.useVertexColors = true;
-  mat.reflectance = 0.5;
-  mat.ks = 0.5;
-  mat.classification = 1;
-  mat.spectra = "wood";*/
 
   // Parse detailed voxels
   VoxelFileParser vfp;

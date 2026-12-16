@@ -85,9 +85,6 @@ XYZPointCloudFileLoader::parse(std::string const& filePath)
   // Material
   LOG_INFO("Adding default material");
   Material mat;
-  // Legacy default material commented below
-  /*mat.useVertexColors = true;
-  mat.isGround = true;*/
   materials[mat.name] = std::make_shared<Material>(mat);
 
   // Open file input stream

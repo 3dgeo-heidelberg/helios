@@ -581,14 +581,8 @@ def test_material_properties():
     material.is_ground = True
     assert material.is_ground is True
 
-    material.use_vertex_colors = False
-    assert material.use_vertex_colors is False
-
     material.mat_file_path = "path/to/material.mat"
     assert material.mat_file_path == "path/to/material.mat"
-
-    material.map_kd = "path/to/mapKd.png"
-    assert material.map_kd == "path/to/mapKd.png"
 
     material.reflectance = 0.5
     assert material.reflectance == 0.5
