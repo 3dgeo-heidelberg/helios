@@ -37,12 +37,12 @@ jobs:
       CONDA_INSTALL_DIR: ${{ github.workspace }}/miniconda
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
 
       - name: Setup Miniconda
-        uses: conda-incubator/setup-miniconda@v4
+        uses: conda-incubator/setup-miniconda@v4.1.0
         with:
           installation-dir: ${{ env.CONDA_INSTALL_DIR }}
           auto-update-conda: true
@@ -55,7 +55,7 @@ jobs:
 
       - name: Restore conda environment cache
         id: conda-cache
-        uses: actions/cache@v6
+        uses: actions/cache@v6.1.0
         with:
           path: ${{ env.CONDA_INSTALL_DIR }}/envs/helios-dev
           key: conda-env-v4-${{ runner.os }}-py${{ matrix.python }}-${{ hashFiles('environment-dev.yml') }}
@@ -105,7 +105,7 @@ jobs:
           python -m pytest
 
       - name: Upload artifacts
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v7.0.2
         if: always() && inputs.upload-outputs && runner.os == 'Windows'
         with:
           name: test-results
