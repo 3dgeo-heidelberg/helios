@@ -721,14 +721,14 @@ TEST_CASE("Asset Loading Tests")
     REQUIRE(tri->material != nullptr);
     REQUIRE(tri->material->matFilePath == mtlPath.string());
     REQUIRE(tri->material->name == "SpaceMat");
-    REQUIRE(tri->material->ks == 0);
+    REQUIRE(tri->material->ks == Catch::Approx(0.7 / 1.1));
     REQUIRE_FALSE(tri->material->isDirectionIndependent);
 
     fs::remove_all(tempDir);
   }
 }
 
-TEST_CASE("MTL scattering properties are explicit and independent of RGB",
+TEST_CASE("MTL scattering resolves explicit weights before Wavefront colours",
           "[assetloading][material]")
 {
   auto path = std::filesystem::temp_directory_path() /
@@ -751,7 +751,46 @@ TEST_CASE("MTL scattering properties are explicit and independent of RGB",
   REQUIRE_FALSE(mats.at("first")->isDirectionIndependent);
   REQUIRE(mats.at("second")->isDirectionIndependent);
   REQUIRE(mats.at("second")->ks == 0);
-  REQUIRE(mats.at("last")->ks == 0);
+  REQUIRE(mats.size() == 3);
+  REQUIRE(mats.at("last")->ks == 0.5);
+
+  for (auto const& [properties, expected] :
+       std::vector<std::pair<std::string, double>>{
+         { "", 0 },
+         { "Kd 0.1 0.8 0.5", 0 },
+         { "Ks 0.3 0.8 0.7", 0.3 },
+         { "Ks 0.2 1 1\nKd 0.6 0 0", 0.25 },
+         { "Kd 0.8\nKs 0.2", 0.2 },
+         { "Kd 0 1 1\nKs 0 1 1", 0 },
+         { "Kd 0\nKs 0.1", 1 },
+         { "Ks 0.9\nKs 0.3", 0.3 },
+         { "Ks 0.9\nhelios_is_direction_independent true", 0 },
+         { "Ks xyz 0 0 0\nhelios_kd 0.8", 0.2 },
+         { "helios_kd 0\nKs 0", 1 },
+         { "helios_ks 0\nKs 1", 0 },
+         { "helios_kd 1\nhelios_ks 0", 0 },
+         { "helios_kd 0.999999\nhelios_ks 0", 0 },
+         { "helios_kd 0.25\nhelios_ks 0.750001", 0.750001 },
+         { "helios_ks 1\nhelios_ks 0.4\nhelios_kd 0.6000009", 0.4 },
+         { "  Kd\t0.2 0 0 # diffuse\n  Ks 0.6 # specular", 0.75 },
+         { "Ks", 0 },
+         { "Ks 1 0", 0 },
+         { "Ks -0.5", 0 },
+         { "Ks 1.1", 0 },
+         { "Ks nan", 0 },
+         { "Ks inf", 0 },
+         { "Ks spectral file.rfl", 0 },
+         { "Ks 1\nKd xyz 1 1 1", 0 },
+         { "Ks 1\nKd invalid", 0 },
+       }) {
+    CAPTURE(properties);
+    {
+      std::ofstream out(path);
+      out << "newmtl sample\n" << properties;
+    }
+    auto const loaded = MaterialsFileReader::loadMaterials(path.string());
+    REQUIRE(loaded.at("sample")->ks == Catch::Approx(expected));
+  }
   for (auto line : { "helios_reflectance 50",
                      "helios_reflectance -0.1",
                      "helios_reflectance inf" }) {
@@ -761,10 +800,22 @@ TEST_CASE("MTL scattering properties are explicit and independent of RGB",
     }
     REQUIRE_THROWS(MaterialsFileReader::loadMaterials(path.string()));
   }
-  for (auto value : { "-1", "1.1", "nan", "inf" }) {
+  for (auto line : { "helios_ks -1",
+                     "helios_ks 1.1",
+                     "helios_ks nan",
+                     "helios_ks inf",
+                     "helios_kd",
+                     "helios_kd inf",
+                     "helios_kd nan",
+                     "helios_kd -0.1",
+                     "helios_kd 1.1",
+                     "helios_kd 0.5\nhelios_ks 0.500002",
+                     "helios_kd 0.5\nhelios_ks 0.499998",
+                     "helios_is_direction_independent true\nhelios_kd 2" }) {
+    CAPTURE(line);
     {
       std::ofstream out(path);
-      out << "newmtl invalid\nhelios_ks " << value << "\nnewmtl next\n";
+      out << "newmtl invalid\n" << line << "\nnewmtl next\n";
     }
     REQUIRE_THROWS(MaterialsFileReader::loadMaterials(path.string()));
   }

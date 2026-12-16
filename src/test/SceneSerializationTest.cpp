@@ -1,3 +1,4 @@
+#include <assetloading/MaterialsFileReader.h>
 #include <assetloading/SpectralLibrary.h>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -417,4 +418,30 @@ TEST_CASE("Spectral loading preserves explicit scattering",
   REQUIRE(std::isfinite(material->reflectance));
   REQUIRE(material->ks == 0.23);
   REQUIRE(material->isDirectionIndependent);
+}
+
+TEST_CASE("Spectral loading and scene serialization preserve inferred ks",
+          "[material][assetloading]")
+{
+  TempArchivePath mtl("material_inferred");
+  {
+    std::ofstream out(mtl.path);
+    out << "newmtl grass\nKd 0.6\nKs 0.2\nhelios_spectra grass\n";
+  }
+  Scene scene;
+  populateMixedScene(scene);
+  auto material =
+    MaterialsFileReader::loadMaterials(mtl.path.string()).at("grass");
+  scene.primitives[0]->material = material;
+  SpectralLibrary library(1.064e-6, { "python/helios/data" }, "spectra");
+  library.readReflectances();
+  library.setReflectances(&scene);
+  REQUIRE(std::isfinite(material->reflectance));
+  REQUIRE(material->ks == Catch::Approx(0.25));
+
+  TempArchivePath archive("inferred_roundtrip");
+  scene.saveCereal(archive.path.string());
+  Scene restored;
+  restored.loadCereal(archive.path.string());
+  REQUIRE(restored.primitives[0]->material->ks == material->ks);
 }

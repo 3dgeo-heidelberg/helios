@@ -569,7 +569,7 @@ Currently, for its calculation HELIOS++ takes the following factors into account
    * - Specular weight
      - Specular weight of the target surface.
        Explicit mixture weight :math:`k_s` with :math:`k_d=1-k_s`.
-     - User: ``helios_ks`` in material file (`.mtl`)
+     - Material file (``.mtl``): ``helios_ks``, ``helios_kd`` or Wavefront fallback
      - —
 
    * - Specular exponent
@@ -602,6 +602,51 @@ The default material, in case no material file is provided, looks like this:
     helios_reflectance 0.5
     helios_isGround true
 
+.. _mtl-scattering:
+
+Scattering weights in MTL files
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+HELIOS++ uses the specular weight ``ks`` and the diffuse weight ``kd = 1 - ks``. The reflectance at the laser wavelength scales both contributions. Spectral-library loading only changes reflectance.
+
+For reproducible results, specify one weight explicitly. For example, the following material assigns 25% of its scattering mixture to the specular component and 75% to the diffuse component::
+
+   newmtl Concrete
+   Kd 0.6 0.6 0.6
+   Ks 0.2 0.2 0.2
+   Ns 10
+   helios_reflectance 0.60
+   helios_ks 0.25
+
+``helios_kd 0.75`` gives the same result. Each explicit weight must be finite and in [0, 1]. If both are present, their sum must equal one within an absolute tolerance of 0.000001. HELIOS++ retains ``helios_ks`` and derives the diffuse weight. Either explicit property takes precedence over both Wavefront colours, regardless of their order in the material definition.
+
+Without explicit weights, HELIOS++ uses the following rules. The suffix ``.R`` denotes the red component of an RGB triple or the single value of a greyscale definition.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Wavefront properties
+     - Specular weight
+     - Warning
+   * - Neither, or only ``Kd``
+     - 0 (Lambertian)
+     - No
+   * - Only ``Ks``
+     - ``Ks.R``
+     - Yes
+   * - Both ``Kd`` and ``Ks``
+     - ``Ks.R / (Kd.R + Ks.R)``
+     - Yes
+   * - Both red values zero, or a required colour is unusable
+     - 0 (Lambertian)
+     - Yes
+
+The ratio preserves relative contributions even when the red values sum to more or less than one. Red values must be finite and in [0, 1]. Malformed colours and the Wavefront ``xyz`` and ``spectral`` forms are unsupported for this inference. Diffuse colour alone gives no indication of surface shininess. ``Ka`` is ignored.
+
+.. warning::
+
+   Visible-light colours may misrepresent scattering at the laser wavelength. HELIOS++ logs one warning per material definition on each load whenever it uses a red value, including zero and greyscale values, or cannot infer a valid weight. Set ``helios_ks`` or ``helios_kd`` explicitly to avoid this inference. ``helios_is_direction_independent true`` bypasses RGB inference and angular modulation. Explicit weights still undergo validation.
+
 .. _MTL material library files: http://paulbourke.net/dataformats/mtl/
 
 
@@ -624,7 +669,7 @@ HELIOS++ intensity is based on Phong's Bidirectional Reflectance Distribution Fu
 
 1. **BRDF Calculation**
 
-   The BRDF :math:`f_r(\omega_i,\omega_o)` is computed from fractional material reflectance :math:`\rho`, specular mixture weight :math:`k_s` (set via ``helios_ks``), and exponent :math:`N_s`. The incidence angle :math:`\varphi` is determined from the ray-object intersection. For DetailedVoxels in transmittive mode, :math:`\varphi` is the incidence angle on the leaf that is hit, sampled from the leaf angle distribution (see `Scene - VOX files <scene.ipynb#4)-VOX-files>`_).
+   The BRDF :math:`f_r(\omega_i,\omega_o)` is computed from fractional material reflectance :math:`\rho`, specular mixture weight :math:`k_s` (see :ref:`mtl-scattering`), and exponent :math:`N_s`. The incidence angle :math:`\varphi` is determined from the ray-object intersection. For DetailedVoxels in transmittive mode, :math:`\varphi` is the incidence angle on the leaf that is hit, sampled from the leaf angle distribution (see `Scene - VOX files <scene.ipynb#4)-VOX-files>`_).
 
    .. math::
       f_r(\omega_i,\omega_o) = \rho\left[\frac{1-k_s}{\pi}+k_s\frac{N_s+2}{2\pi}\max(0,\cos\alpha)^{N_s}\right]
@@ -675,16 +720,11 @@ Explicit lidar material properties
 
 Material scattering uses ``ks`` (finite, between 0 and 1; default 0) and ``specular_exponent`` (finite and nonnegative; default 10). The default response is Lambertian. Set ``is_direction_independent=True`` to use reflectance without angular modulation; this overrides ks.
 
-MTL files accept::
+See :ref:`mtl-scattering` for material examples and precedence.
+The direction-independent flag accepts true/false (case-insensitive) or
+1/0. ``Ns`` supplies the specular exponent.
 
-   newmtl example
-   helios_ks 0.25
-   helios_is_direction_independent false
-   Ns 10
-
-The flag accepts true/false (case-insensitive) or 1/0. ``Ns`` supplies the specular exponent. Both scalar parameters describe the chosen scattering model. They are not inferred from visible-light colors.
-
-``Ka``, ``Kd``, and ``Ks`` are ignored. Python ``ambient_components``, ``diffuse_components``, and ``specular_components`` have been removed, together with XML ``randomMaterials``/``randomRange``. Spectral-library loading only updates reflectance and preserves explicit ks.
+Python ``ambient_components``, ``diffuse_components``, and ``specular_components`` have been removed, together with XML ``randomMaterials``/``randomRange``. Spectral-library loading preserves the resolved scattering weight.
 
 Python document format is now 2.0. Old documents and binary scene files must be regenerated from source assets. Old binary layouts are rejected before decoding.
 

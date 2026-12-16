@@ -17,7 +17,7 @@ import helios.serialization as serialization
 from helios.platforms import DynamicPlatformSettings, Platform, TrajectorySettings
 from helios.serialization import _MIGRATIONS, register_migration
 from helios.scanner import Scanner
-from helios.scene import DynamicScene, ScenePart, StaticScene
+from helios.scene import DynamicScene, Material, ScenePart, StaticScene
 from helios.settings import ExecutionSettings, OutputFormat, ProgressBarStrategy
 from helios.survey import Survey
 from helios.utils import add_asset_directory, get_asset_directories, set_rng_seed
@@ -1399,8 +1399,6 @@ def test_from_binary_stores_provenance(tmp_path):
 
 
 def test_material_document_roundtrip_and_old_major_rejected(tmp_path):
-    from helios.scene import Material
-
     material = Material(ks=0.3, is_direction_independent=True)
     path = material.to_yaml(tmp_path / "material.yaml")
     restored = Material.from_yaml(path)
@@ -1425,3 +1423,21 @@ def test_binary_scene_rejects_old_or_unsupported_format(tmp_path, compressed, pa
 
     with pytest.raises(_helios.HeliosException, match="Unsupported scene format"):
         StaticScene.from_binary(path)
+
+
+def test_mtl_scattering_matches_obj_and_yaml(tmp_path):
+    part = ScenePart.from_obj("data/sceneparts/toyblocks/cylinder.obj")
+    material = Material.from_file(
+        "data/sceneparts/toyblocks/cylinder.mtl", "Material.007"
+    )
+    assert material.ks == pytest.approx(0.5 / (0.64 + 0.5))
+    assert part.materials["Material.007"].ks == material.ks
+    path = material.to_yaml(tmp_path / "inferred.yaml")
+    assert Material.from_yaml(path).ks == material.ks
+
+
+def test_mtl_scattering_error_identifies_material(tmp_path):
+    path = tmp_path / "invalid.mtl"
+    path.write_text("newmtl brick\nhelios_kd 0.4\nhelios_ks 0.2\n")
+    with pytest.raises(RuntimeError, match=r"invalid.mtl.*brick.*helios_kd.*helios_ks"):
+        Material.from_file(path, "brick")

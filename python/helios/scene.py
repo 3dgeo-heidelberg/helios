@@ -92,6 +92,15 @@ class Material(Model, UpdateableMixin, cpp_class=_helios.Material):
     @classmethod
     @validate_call
     def from_file(cls, material_file: AssetPath, material_id: str = ""):
+        """Load a Wavefront material and resolve its specular weight.
+
+        Explicit `helios_ks` or `helios_kd` takes precedence, with `kd = 1 - ks`.
+        Otherwise, `Ks` supplies its red component, normalized by the sum of
+        both red components when `Kd` is present. Using a colour logs a
+        warning because visible colours may misrepresent LiDAR scattering.
+        Missing `Ks` gives Lambertian scattering. Set `helios_ks 0` to
+        request it explicitly.
+        """
         _cpp_material = _helios.read_material_from_file(
             str(material_file), [str(p) for p in get_asset_directories()], material_id
         )
