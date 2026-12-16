@@ -477,7 +477,7 @@ def test_fwf_settings_to_string():
         "pulseLength_s = 4e-09\n"
         "beamSamplingMethod = polar\n"
         "beamSampleQuality = 3\n"
-        "beamSamplingFactor = 2\n"
+        "beamSamplingFactor = 1.5\n"
         "peakWindow_s = 1e-09\n"
         "maxRecordingSpan_s = 0\n"
     )

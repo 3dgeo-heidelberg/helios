@@ -598,6 +598,7 @@ TEST_CASE("Shifted footprint hits an off-axis target at emitter-centered range",
   auto& settings = scanner->getFWFSettings();
   settings.beamSamplingMethod = BeamSamplingMethod::Cartesian;
   settings.beamSampleQuality = 2;
+  settings.beamSamplingFactor = 2.0; // Place the off-axis sample at slope 0.2.
   settings.sampleSpacing_s = 0.001 / (SPEEDofLIGHT_mPerSec / 2);
   scanner->setDetector(
     std::make_shared<FullWaveformPulseDetector>(scanner, 0.0, 0.01));

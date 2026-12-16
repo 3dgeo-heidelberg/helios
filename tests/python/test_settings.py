@@ -91,7 +91,7 @@ def test_full_waveform_settings_defaults():
 
     assert settings.sample_spacing == 0.25e-9
     assert settings.beam_sample_quality == 3
-    assert settings.beam_sampling_factor == 2.0
+    assert settings.beam_sampling_factor == 1.5
     assert settings.peak_window == 1e-9
     assert settings.max_recording_span == 0.0
 
@@ -100,7 +100,7 @@ def test_full_waveform_settings_propagate_to_cpp():
     settings = FullWaveformSettings(
         bin_size=1.0 * units.ns,
         beam_sample_quality=4,
-        beam_sampling_factor=1.5,
+        beam_sampling_factor=2.0,
         win_size=2.0 * units.ns,
         max_fullwave_range=10.0 * units.ns,
     )
@@ -108,7 +108,7 @@ def test_full_waveform_settings_propagate_to_cpp():
 
     assert cpp_settings.sample_spacing == pytest.approx(1e-9)
     assert cpp_settings.beam_sample_quality == 4
-    assert cpp_settings.beam_sampling_factor == 1.5
+    assert cpp_settings.beam_sampling_factor == 2.0
     assert cpp_settings.peak_window == pytest.approx(2e-9)
     assert cpp_settings.max_recording_span == pytest.approx(10e-9)
 
@@ -212,15 +212,15 @@ def test_fullwaveform_settings_rejects_invalid_sampling_factor(factor):
 @pytest.mark.parametrize("method", ["polar", "cartesian"])
 def test_fullwaveform_sampling_settings_roundtrip(tmp_path, method):
     settings = FullWaveformSettings(
-        beam_sampling_method=method, beam_sample_quality=8, beam_sampling_factor=1.5
+        beam_sampling_method=method, beam_sample_quality=8, beam_sampling_factor=2.0
     )
     path = settings.to_yaml(tmp_path / "sampling.yaml", shallow=False)
     restored = FullWaveformSettings.from_yaml(path)
     assert restored.beam_sampling_method == method
     assert restored._to_cpp().beam_sampling_method == method
     assert restored.beam_sample_quality == 8
-    assert restored.beam_sampling_factor == 1.5
-    assert restored._to_cpp().beam_sampling_factor == 1.5
+    assert restored.beam_sampling_factor == 2.0
+    assert restored._to_cpp().beam_sampling_factor == 2.0
 
 
 def test_fullwaveform_settings_from_xml_are_converted_to_seconds(tmp_path):

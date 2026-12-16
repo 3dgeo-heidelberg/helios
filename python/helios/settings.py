@@ -286,7 +286,7 @@ class FullWaveformSettings(Model, cpp_class=_helios.FWFSettings):
     sample_spacing: Annotated[TimeInterval, Field(gt=0, allow_inf_nan=False)] = 0.25e-9
     beam_sampling_method: Literal["polar", "cartesian"] = "polar"
     beam_sample_quality: PositiveInt = 3
-    beam_sampling_factor: Annotated[float, Field(gt=0, allow_inf_nan=False)] = 2.0
+    beam_sampling_factor: Annotated[float, Field(gt=0, allow_inf_nan=False)] = 1.5
     peak_window: Annotated[TimeInterval, Field(gt=0, allow_inf_nan=False)] = 1e-9
     max_recording_span: Annotated[TimeInterval, Field(ge=0, allow_inf_nan=False)] = 0.0
     pulse_shape: Literal["gamma", "gaussian", "sampled"] = "gamma"

@@ -108,15 +108,15 @@ TEST_CASE("Asset Loading Tests")
     std::vector<std::string> assets{ "." };
     XmlAssetsLoader loader(path, assets);
     REQUIRE(loader.createFWFSettingsFromXml(nullptr)->beamSamplingFactor ==
-            2.0);
+            1.5);
     tinyxml2::XMLDocument document;
     REQUIRE(
       document.Parse("<FWFSettings beamSamplingMethod='cartesian' "
-                     "beamSamplingFactor='1.5' beamSampleQuality='8'/>") ==
+                     "beamSamplingFactor='2.0' beamSampleQuality='8'/>") ==
       tinyxml2::XML_SUCCESS);
     auto node = document.RootElement();
     auto settings = loader.createFWFSettingsFromXml(node);
-    REQUIRE(settings->beamSamplingFactor == 1.5);
+    REQUIRE(settings->beamSamplingFactor == 2.0);
     REQUIRE(settings->beamSampleQuality == 8);
     REQUIRE(settings->beamSamplingMethod == BeamSamplingMethod::Cartesian);
     REQUIRE(loader.createFWFSettingsFromXml(nullptr)->beamSamplingMethod ==
@@ -134,7 +134,7 @@ TEST_CASE("Asset Loading Tests")
     node->DeleteAttribute("beamSamplingFactor");
     REQUIRE(
       loader.createFWFSettingsFromXml(node, settings)->beamSamplingFactor ==
-      1.5);
+      2.0);
     node->SetAttribute("beamSamplingFactor", 0.0);
     REQUIRE_THROWS_AS(loader.createFWFSettingsFromXml(node),
                       std::invalid_argument);

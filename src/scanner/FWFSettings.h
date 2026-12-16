@@ -61,7 +61,7 @@ public:
   /** Ring count, or Cartesian axis cell count (2 * quality - 1). */
   int beamSampleQuality = 3;
   /** Normalized radial cutoff (polar) or per-axis cutoff (Cartesian). */
-  double beamSamplingFactor = 2.0;
+  double beamSamplingFactor = BeamSamplingSettings{}.cutoff;
   /**
    * @brief Peak validation window (seconds)
    */

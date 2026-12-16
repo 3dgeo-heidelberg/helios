@@ -136,7 +136,7 @@ The quality of the simulation can be adjusted by the full waveform settings, in 
      - Polar: 3 rings, 19 rays. Cartesian: 5 by 5 cells, 25 rays.
 
    * - ``beam_sampling_factor`` (``beamSamplingFactor``)
-     - 2
+     - 1.5
      - Normalized radial cutoff (polar) or per-axis cutoff (Cartesian).
 
    * - ``sample_spacing`` (``sampleSpacing_ns``)

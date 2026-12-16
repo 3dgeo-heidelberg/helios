@@ -38,7 +38,7 @@ def energy_device():
 def test_concrete_energy_model_calculations(energy_device):
     model = _helios.EnergyModel(device=energy_device)
     area = model.compute_target_area(target_range_m=100.0, subray_index=0)
-    cutoff = math.atan(2.0 * math.tan(0.0003 / 2.0))
+    cutoff = math.atan(1.5 * math.tan(0.0003 / 2.0))
     assert area == pytest.approx(math.pi * (100 * math.tan(cutoff / 5)) ** 2)
     assert model.compute_target_area(200.0, 0) == pytest.approx(4 * area)
     material = _helios.Material()
@@ -96,7 +96,7 @@ def test_device_prepares_concrete_energy_model(energy_device):
 
 
 @pytest.mark.parametrize("quality", [1, 3, 8])
-@pytest.mark.parametrize("factor", [0.5, 1.0, 2.0])
+@pytest.mark.parametrize("factor", [0.5, 1.0, 1.5, 2.0])
 @pytest.mark.parametrize("method", ["polar", "cartesian"])
 def test_subray_table_captured_power(energy_device, quality, factor, method):
     settings = _helios.FWFSettings()
@@ -104,7 +104,7 @@ def test_subray_table_captured_power(energy_device, quality, factor, method):
     settings.beam_sample_quality = quality
     settings.beam_sampling_factor = factor
     energy_device.fwf_settings = settings
-    if quality != 3 or factor != 2.0 or method != "polar":
+    if quality != 3 or factor != 1.5 or method != "polar":
         with pytest.raises(RuntimeError, match="prepare"):
             _ = energy_device.subrays
     energy_device.prepare_simulation()
@@ -180,8 +180,8 @@ def test_sampling_method_switch_and_typed_metadata(energy_device):
     rays = energy_device.subrays
     assert len(rays) == 25
     assert isinstance(rays[0].cell, _helios.CartesianCell)
-    assert rays[0].cell.u_min == -2
-    assert rays[-1].cell.v_max == 2
+    assert rays[0].cell.u_min == -settings.beam_sampling_factor
+    assert rays[-1].cell.v_max == settings.beam_sampling_factor
     assert rays[12].cell.u == rays[12].cell.v == rays[12].angle_rad == 0
     with pytest.raises(AttributeError):
         rays[0].cell.u_min = 0

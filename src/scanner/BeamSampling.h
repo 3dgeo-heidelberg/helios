@@ -41,7 +41,7 @@ struct BeamSamplingSettings
 {
   BeamSamplingMethod method = BeamSamplingMethod::Polar;
   int quality = 3;
-  double cutoff = 2.0;
+  double cutoff = 1.5;
   void validate() const;
 };
 
