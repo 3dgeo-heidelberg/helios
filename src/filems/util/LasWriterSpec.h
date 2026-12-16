@@ -81,7 +81,6 @@ public:
    * @brief Index of helios amplitude attribute in LAS header definition
    */
   I32 ampAttrIdx = -1;
-  I32 dbmAttrIdx = -1;
   /**
    * @brief Echo width attribute start (LAS extra bytes format)
    */
@@ -98,7 +97,6 @@ public:
    * @brief Helios amplitude attribute start (LAS extra bytes format)
    */
   I32 ampAttrStart = -1;
-  I32 dbmAttrStart = -1;
 
   // ***  CONSTRUCTION / DESTRUCTION  *** //
   // ************************************ //
@@ -137,12 +135,10 @@ public:
     fwiAttrIdx = lws.fwiAttrIdx;
     hoiAttrIdx = lws.hoiAttrIdx;
     ampAttrIdx = lws.ampAttrIdx;
-    dbmAttrIdx = lws.dbmAttrIdx;
     ewAttrStart = lws.ewAttrStart;
     fwiAttrStart = lws.fwiAttrStart;
     hoiAttrStart = lws.hoiAttrStart;
     ampAttrStart = lws.ampAttrStart;
-    dbmAttrStart = lws.dbmAttrStart;
   }
   virtual ~LasWriterSpec() = default;
 
@@ -221,15 +217,11 @@ public:
     LASattribute hoiAttr(hoiType, "hitObjectId", "Helios++ hit object ID");
     LASattribute ampAttr(
       ampType, "heliosAmplitude", "Received peak power (nW)");
-    LASattribute dbmAttr(
-      ampType, "heliosAmplitude_dBm", "Received peak power (dBm)");
     ewAttrIdx = lwHeader.add_attribute(ewAttr);
     fwiAttrIdx = lwHeader.add_attribute(fwiAttr);
     hoiAttrIdx = lwHeader.add_attribute(hoiAttr);
     ampAttrIdx = lwHeader.add_attribute(ampAttr);
-    dbmAttrIdx = lwHeader.add_attribute(dbmAttr);
-    if (dbmAttrIdx < 0 || ampAttrIdx < 0 || ewAttrIdx < 0 || fwiAttrIdx < 0 ||
-        hoiAttrIdx < 0)
+    if (ampAttrIdx < 0 || ewAttrIdx < 0 || fwiAttrIdx < 0 || hoiAttrIdx < 0)
       throw std::runtime_error("Cannot add LAS extra attributes");
 
     lwHeader.update_extra_bytes_vlr();
@@ -238,7 +230,6 @@ public:
     fwiAttrStart = lwHeader.get_attribute_start(fwiAttrIdx);
     hoiAttrStart = lwHeader.get_attribute_start(hoiAttrIdx);
     ampAttrStart = lwHeader.get_attribute_start(ampAttrIdx);
-    dbmAttrStart = lwHeader.get_attribute_start(dbmAttrIdx);
 
     auto const json = intensity.metadata();
     auto data = std::make_unique<U8[]>(json.size());
@@ -293,7 +284,6 @@ public:
   void finish()
   {
     // Removing an attribute shifts the remaining indices.
-    lwHeader.remove_attribute(dbmAttrIdx);
     lwHeader.remove_attribute(ampAttrIdx);
     lwHeader.remove_attribute(hoiAttrIdx);
     lwHeader.remove_attribute(fwiAttrIdx);

@@ -27,9 +27,8 @@ HELIOS++ encodes standard LAS intensity logarithmically. The previous linear map
 
 * ``intensity`` (uint16) is a dimensionless code between 0 and 65535.
 * ``heliosAmplitude`` (float64) stores received peak power in nanowatts.
-* ``heliosAmplitude_dBm`` (float64) stores that power relative to 1 milliwatt.
 
-The two floating-point fields are LAS Extra Bytes. For a positive power :math:`P` expressed in nW, 1 mW equals :math:`10^6` nW, so the power level is
+The LAS Extra Bytes field ``heliosAmplitude`` preserves the original power. For a positive power :math:`P` expressed in nW, 1 mW equals :math:`10^6` nW, so the power level is
 
 .. math::
 
@@ -42,8 +41,13 @@ For example, 1 nW corresponds to -60 dBm and 1 mW to 0 dBm. The factor of 10 app
    I = \operatorname{round}\left(65535\,\operatorname{clamp}
        \left(\frac{A-L}{H-L}, 0, 1\right)\right).
 
-Ties round up. The defaults of -120 and +30 dBm cover 1 fW through 1 W. For example, 1 nW maps to 26214. Only the integer code saturates at the bounds. Zero power gives −∞ dBm. Negative or non-finite power gives NaN in the dBm field. Both cases give intensity zero and preserve the original
-linear value.
+Ties round up. The defaults of -120 and +30 dBm cover 1 fW through 1 W. For example, 1 nW maps to 26214. Only the integer code saturates at the bounds. Non-positive or non-finite power maps to intensity zero. The original value remains in ``heliosAmplitude``.
+
+To recover power in dBm for positive returns, use the stored nanowatt values directly, even when the intensity code is clipped::
+
+   import numpy as np
+
+   power_dbm = 10 * np.log10(cloud.heliosAmplitude) - 60
 
 Use the same bounds across surveys for comparable intensity codes. Use the defaults, set finite, strictly increasing bounds in ``OutputSettings`` or pass them to ``Survey.run()``. To emphasize a narrower range in a viewer, use
 

@@ -328,9 +328,6 @@ class Survey(Model, cpp_class=_helios.Survey):
                         laspy.ExtraBytesParams(
                             "heliosAmplitude", "f8", "Received peak power (nW)"
                         ),
-                        laspy.ExtraBytesParams(
-                            "heliosAmplitude_dBm", "f8", "Received peak power (dBm)"
-                        ),
                     ]
                 )
                 header.generating_software = "HELIOS++"
@@ -350,9 +347,7 @@ class Survey(Model, cpp_class=_helios.Survey):
                 las.y = measurements["position"][:, 1]
                 las.z = measurements["position"][:, 2]
                 las.heliosAmplitude = measurements["intensity"]
-                las.heliosAmplitude_dBm, las.intensity = las_intensity.encode(
-                    measurements["intensity"]
-                )
+                las.intensity = las_intensity.encode(measurements["intensity"])
                 las.return_number = measurements["return_number"]
                 las.number_of_returns = measurements["number_of_returns"]
                 las.gps_time = measurements["gps_time"]

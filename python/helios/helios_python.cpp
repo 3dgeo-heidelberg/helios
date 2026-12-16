@@ -3248,16 +3248,11 @@ PYBIND11_MODULE(_helios, m)
          [](LasIntensitySettings const& settings,
             py::array_t<double> const& power) {
            auto input = power.unchecked<1>();
-           py::array_t<double> dbm(input.size());
            py::array_t<std::uint16_t> intensity(input.size());
-           auto values = dbm.mutable_unchecked<1>();
            auto codes = intensity.mutable_unchecked<1>();
-           for (py::ssize_t i = 0; i < input.size(); ++i) {
-             auto const sample = settings.encode(input(i));
-             values(i) = sample.dbm;
-             codes(i) = sample.intensity;
-           }
-           return py::make_tuple(dbm, intensity);
+           for (py::ssize_t i = 0; i < input.size(); ++i)
+             codes(i) = settings.encode(input(i));
+           return intensity;
          });
 
   py::class_<helios::filems::FMSFacadeFactory,

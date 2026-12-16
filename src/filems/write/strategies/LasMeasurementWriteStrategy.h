@@ -81,8 +81,7 @@ protected:
     lp.set_X(I32(shifted.x * spec.scaleFactorInverse));
     lp.set_Y(I32(shifted.y * spec.scaleFactorInverse));
     lp.set_Z(I32(shifted.z * spec.scaleFactorInverse));
-    auto const sample = spec.intensity.encode(m.intensity);
-    lp.set_intensity(sample.intensity);
+    lp.set_intensity(spec.intensity.encode(m.intensity));
 
     lp.set_return_number(U8(m.returnNumber));
     lp.set_extended_return_number(U8(m.returnNumber));
@@ -100,7 +99,6 @@ protected:
     I32 const hoi = m.hitObjectId.empty() ? 0 : I32(std::stoi(m.hitObjectId));
     lp.set_attribute(spec.hoiAttrStart, hoi);
     lp.set_attribute(spec.ampAttrStart, F64(m.intensity));
-    lp.set_attribute(spec.dbmAttrStart, sample.dbm);
   }
 };
 

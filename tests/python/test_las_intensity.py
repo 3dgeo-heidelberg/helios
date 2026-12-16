@@ -12,19 +12,16 @@ from helios.utils import set_rng_seed
 def test_las_intensity_conversion():
     settings = _helios.LasIntensitySettings(-120, 30)
     powers = np.array([0, 1e-12, 1e-6, 1e-3, 1, 1e3, 1e6, 1e9, 1e12])
-    dbm, codes = settings.encode(powers)
+    codes = settings.encode(powers)
     assert codes.dtype == np.uint16
-    np.testing.assert_allclose(dbm, [-np.inf, -180, -120, -90, -60, -30, 0, 30, 60])
     np.testing.assert_array_equal(
         codes, [0, 0, 0, 13107, 26214, 39321, 52428, 65535, 65535]
     )
 
-    dbm, codes = settings.encode(np.array([-1, np.nan, np.inf, -np.inf]))
-    assert np.isnan(dbm).all()
+    codes = settings.encode(np.array([-1, np.nan, np.inf, -np.inf]))
     assert not codes.any()
 
-    dbm, codes = _helios.LasIntensitySettings(-90, -30).encode(powers)
-    assert dbm[4] == -60
+    codes = _helios.LasIntensitySettings(-90, -30).encode(powers)
     assert codes[4] == 32768
     assert np.all(codes[1:] >= codes[:-1])
 
@@ -46,6 +43,8 @@ def test_las_intensity_settings_roundtrip(tmp_path):
 
 
 def check_encoding(las, low, high):
+    assert "heliosAmplitude_dBm" not in las.point_format.dimension_names
+    assert las.point_format.size == 54
     (vlr,) = [v for v in las.vlrs if v.user_id == "HELIOS++" and v.record_id == 1]
     assert json.loads(vlr.record_data) == {
         "version": 1,
@@ -53,10 +52,8 @@ def check_encoding(las, low, high):
         "min_dbm": low,
         "max_dbm": high,
         "heliosAmplitude": "nW",
-        "heliosAmplitude_dBm": "dBm",
     }
     dbm = 10 * np.log10(las.heliosAmplitude / 1e6)
-    np.testing.assert_allclose(las.heliosAmplitude_dBm, dbm)
     expected = np.floor(np.clip((dbm - low) / (high - low), 0, 1) * 65535 + 0.5)
     np.testing.assert_array_equal(las.intensity, expected)
 
@@ -116,7 +113,6 @@ def test_laspy_clipping_preserves_physical_values(survey, tmp_path):
     check_encoding(restored, -10, 0)
     assert np.all(restored.intensity == 0)
     assert np.all(restored.heliosAmplitude > 0)
-    assert np.all(restored.heliosAmplitude_dBm < -10)
     np.testing.assert_array_equal(restored.heliosAmplitude, cloud.heliosAmplitude)
 
 
