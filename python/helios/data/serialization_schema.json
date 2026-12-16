@@ -1234,7 +1234,6 @@
         "max_returns": {},
         "detector": {},
         "head": {},
-        "full_waveform": {},
         "pulse_amplitude": {},
         "beam_divergence_x": {},
         "beam_divergence_y": {},

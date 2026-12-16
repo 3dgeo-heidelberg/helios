@@ -58,6 +58,7 @@ jobs:
       
       - name: Install Linux test dependencies
         run: |
+          sudo apt-get update
           sudo apt-get install --yes lcov libegl1
 
       - name: Install Open3D 

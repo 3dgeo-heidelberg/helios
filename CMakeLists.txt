@@ -24,6 +24,10 @@ project(Helios++
   LANGUAGES C CXX
   DESCRIPTION "Helios software for LiDAR simulations")
 
+if(MSVC)
+  set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreadedDLL")
+endif()
+
 # We also store relevant CMake modules in the cmake/ directory
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_SOURCE_DIR}/cmake/")
 
@@ -125,7 +129,7 @@ target_compile_definitions(helios
 
 # Ensure Windows-specific compile options
 if(WIN32 OR MSVC)
-  target_compile_definitions(helios PUBLIC WIN32_LEAN_AND_MEAN _OS_WINDOWS_ _USE_MATH_DEFINES)
+  target_compile_definitions(helios PUBLIC WIN32_LEAN_AND_MEAN NOMINMAX _OS_WINDOWS_ _USE_MATH_DEFINES)
   target_compile_options(helios PUBLIC /bigobj /EHsc)
 endif()
 

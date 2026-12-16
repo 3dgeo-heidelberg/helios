@@ -15,7 +15,6 @@ from helios.validation import (
     validate_xml_file,
 )
 from helios.rotation import Rotation
-from helios.settings import FullWaveformSettings
 from pydantic import Field, NonNegativeInt, PositiveFloat, PositiveInt, validate_call
 from typing import Annotated, Callable, Optional
 
@@ -207,7 +206,6 @@ class ScanningDevice(Model, cpp_class=_helios.ScanningDevice):
 
     detector: Detector = Detector()
     head: ScannerHead = ScannerHead()
-    full_waveform: FullWaveformSettings = FullWaveformSettings()
 
     @validate_call
     def set_beam_geometry(

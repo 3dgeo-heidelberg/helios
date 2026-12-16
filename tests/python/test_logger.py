@@ -1,5 +1,5 @@
 from helios.logger import *
-from helios.settings import ExecutionSettings, OutputSettings
+from helios.settings import ExecutionSettings, OutputSettings, LogVerbosity
 from helios.survey import Survey
 from helios.scene import ScenePart
 
@@ -291,6 +291,7 @@ def test_run_w_ex_set(tmp_path):
     survey = Survey.from_xml("data/surveys/toyblocks/als_toyblocks.xml")
     ex_settings = ExecutionSettings()
     ex_settings.log_file_only = True
+    ex_settings.verbosity = LogVerbosity.VERBOSE
     outp_settings = OutputSettings(output_dir=tmp_path / "output")
     try:
         survey.run(execution_settings=ex_settings, output_settings=outp_settings)
@@ -302,4 +303,4 @@ def test_run_w_ex_set(tmp_path):
     assert len(log_files) == 1
     log_file = log_files[0]
     text_data = log_file.read_text()
-    assert "It was not possible to" in text_data
+    assert "Waypoint reached!" in text_data

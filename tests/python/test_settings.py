@@ -170,18 +170,18 @@ def test_full_waveform_settings_clone_and_deepcopy_run_survey(survey):
         assert trajectory.shape[0] > 0
 
 
-def _write_invalid_survey_xml(path: Path) -> None:
+def _write_survey_xml(path: Path, *, window_ns: float) -> None:
     path.write_text(
-        """<?xml version="1.0" encoding="UTF-8"?>
+        f"""<?xml version="1.0" encoding="UTF-8"?>
 <document>
     <survey name="arbaro_demo_tls"
             scene="data/scenes/demo/arbaro_demo.xml#arbaro_demo"
             platform="data/platforms.xml#tripod"
             scanner="data/scanners_tls.xml#riegl_vz400">
-        <FWFSettings binSize_ns="0.2" beamSampleQuality="3" winSize_ns="0.3" />
+        <FWFSettings binSize_ns="0.2" beamSampleQuality="3" winSize_ns="{window_ns}" />
         <leg>
             <platformSettings x="1.0" y="25.5" onGround="true" />
-            <scannerSettings template="profile1"
+            <scannerSettings pulseFreq_hz="100000" scanFreq_hz="100"
                              verticalAngleMin_deg="-40.0"
                              verticalAngleMax_deg="60"
                              headRotateStart_deg="100"
@@ -223,9 +223,18 @@ def test_fullwaveform_sampling_settings_roundtrip(tmp_path, method):
     assert restored._to_cpp().beam_sampling_factor == 1.5
 
 
+def test_fullwaveform_settings_from_xml_are_converted_to_seconds(tmp_path):
+    xml_file = tmp_path / "survey.xml"
+    _write_survey_xml(xml_file, window_ns=0.8)
+
+    settings = Survey.from_xml(xml_file).full_waveform_settings
+    assert settings.sample_spacing == pytest.approx(0.2e-9)
+    assert settings.peak_window == pytest.approx(0.8e-9)
+
+
 def test_fullwaveform_settings_rejects_invalid_window_from_xml(tmp_path):
     xml_file = tmp_path / "invalid_survey.xml"
-    _write_invalid_survey_xml(xml_file)
+    _write_survey_xml(xml_file, window_ns=0.3)
 
     with pytest.raises(ValueError, match="peakWindow_s must be >="):
         Survey.from_xml(xml_file)
