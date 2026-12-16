@@ -52,17 +52,16 @@ public:
                                   bool const compress,
                                   std::vector<double> const& scaleFactor,
                                   std::vector<glm::dvec3> const& offset,
-                                  std::vector<double> const& minIntensity,
-                                  std::vector<double> const& deltaIntensity,
+                                  LasIntensitySettings intensity,
                                   bool const createWriters = true)
     : MultiSyncFileWriter<WriteArgs...>(path)
     , finished(false)
   {
     // Initialize the specification for each LAS writer
     size_t nWriters = path.size();
+    lws.reserve(nWriters);
     for (size_t i = 0; i < nWriters; ++i) {
-      lws.emplace_back(
-        path[i], scaleFactor[i], offset[i], minIntensity[i], deltaIntensity[i]);
+      lws.emplace_back(path[i], scaleFactor[i], offset[i], intensity);
     }
     // If construct must create the writers
     if (createWriters) {

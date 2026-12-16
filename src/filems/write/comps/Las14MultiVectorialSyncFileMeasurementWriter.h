@@ -46,15 +46,13 @@ public:
     bool const compress,
     std::vector<double> const& scaleFactor,
     std::vector<glm::dvec3> const& offset,
-    std::vector<double> const& minIntensity,
-    std::vector<double> const& deltaIntensity,
+    LasIntensitySettings intensity,
     bool const createWriter = true)
     : LasMultiVectorialSyncFileMeasurementWriter(path,
                                                  compress,
                                                  scaleFactor,
                                                  offset,
-                                                 minIntensity,
-                                                 deltaIntensity,
+                                                 intensity,
                                                  false)
   {
     // If construct must create the writers

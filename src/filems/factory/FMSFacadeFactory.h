@@ -1,6 +1,7 @@
 #pragma once
 
 #include <filems/facade/FMSFacade.h>
+#include <filems/util/LasIntensitySettings.h>
 #include <sim/comps/Survey.h>
 
 #include <memory>
@@ -15,6 +16,8 @@ namespace filems {
  */
 class FMSFacadeFactory
 {
+  LasIntensitySettings intensity;
+
 public:
   // ***  CONSTRUCTION / DESTRUCTION  *** //
   // ************************************ //
@@ -22,6 +25,10 @@ public:
    * @brief Default constructor for FMS facade factory
    */
   FMSFacadeFactory() = default;
+  explicit FMSFacadeFactory(LasIntensitySettings intensity)
+    : intensity(intensity)
+  {
+  }
   virtual ~FMSFacadeFactory() = default;
 
   // ***  BUILD METHODS  *** //

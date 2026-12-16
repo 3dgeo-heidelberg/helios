@@ -15,8 +15,47 @@ Radiometry calculation API
 
 Migration from the previous API requires replacing argument objects with direct arguments, passing cosine instead of incidence angle, and using ordinary range instead of squared range for target area. The old intensity/transfer names and ``compute_cross_section`` are removed. Received-power values are now watts, so their numerical values are the former values divided by ``1e9``.
 
-Waveform and point-cloud output scaling remains unchanged. Conversion to the existing nanowatt scale occurs at waveform and intersection-handling boundaries. Analytics records retain their schema and watt-valued power columns. The BRDF column contains the angular reflectance response, including incidence cosine where applicable.
+Waveform and linear point amplitudes remain in nW. Conversion to the existing nanowatt scale occurs at waveform and intersection-handling boundaries. Analytics records retain their schema and watt-valued power columns. The BRDF column contains the angular reflectance response, including incidence cosine where applicable.
 
+
+.. _las-intensity:
+
+LAS intensity and received power
+--------------------------------
+
+HELIOS++ encodes standard LAS intensity logarithmically. The previous linear mapping truncated weak signals to zero. This change affects LAS, LAZ and in-memory LASPY output. Waveforms, XYZ and NumPy measurements keep their existing units. Received peak power depends on range and geometry as well as material properties, so it cannot directly measure reflectance.
+
+* ``intensity`` (uint16) is a dimensionless code between 0 and 65535.
+* ``heliosAmplitude`` (float64) stores received peak power in nanowatts.
+* ``heliosAmplitude_dBm`` (float64) stores that power relative to 1 milliwatt.
+
+The two floating-point fields are LAS Extra Bytes. For a positive power :math:`P` expressed in nW, 1 mW equals :math:`10^6` nW, so the power level is
+
+.. math::
+
+   A = 10\log_{10}(P / 10^6) = 10\log_{10}(P) - 60.
+
+For example, 1 nW corresponds to -60 dBm and 1 mW to 0 dBm. The factor of 10 applies because the measurement is a power. Given lower and upper bounds :math:`L` and :math:`H` in dBm, HELIOS++ computes
+
+.. math::
+
+   I = \operatorname{round}\left(65535\,\operatorname{clamp}
+       \left(\frac{A-L}{H-L}, 0, 1\right)\right).
+
+Ties round up. The defaults of -120 and +30 dBm cover 1 fW through 1 W. For example, 1 nW maps to 26214. Only the integer code saturates at the bounds. Zero power gives −∞ dBm. Negative or non-finite power gives NaN in the dBm field. Both cases give intensity zero and preserve the original
+linear value.
+
+Use the same bounds across surveys for comparable intensity codes. Use the defaults, set finite, strictly increasing bounds in ``OutputSettings`` or pass them to ``Survey.run()``. To emphasize a narrower range in a viewer, use
+
+.. code-block:: python
+
+   from helios.settings import OutputFormat
+
+   folder = survey.run(
+       format=OutputFormat.LAZ,
+       las_intensity_min_dbm=-90.0,
+       las_intensity_max_dbm=0.0,
+   )
 
 Fullwave processing
 -------------------

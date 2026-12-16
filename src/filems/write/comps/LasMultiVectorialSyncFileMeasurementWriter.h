@@ -47,16 +47,14 @@ public:
     bool const compress,
     std::vector<double> const& scaleFactor,
     std::vector<glm::dvec3> const& offset,
-    std::vector<double> const& minIntensity,
-    std::vector<double> const& deltaIntensity,
+    LasIntensitySettings intensity,
     bool const createWriter = true)
     : MultiLasSyncFileWriter<std::vector<Measurement> const&,
                              glm::dvec3 const&>(path,
                                                 compress,
                                                 scaleFactor,
                                                 offset,
-                                                minIntensity,
-                                                deltaIntensity,
+                                                intensity,
                                                 createWriter)
   {
     if (createWriter) {
@@ -83,17 +81,7 @@ public:
     // Build measurement write strategies
     size_t const nStreams = path.size();
     for (size_t i = 0; i < nStreams; ++i) {
-      lmws.emplace_back(LasMeasurementWriteStrategy(*lw[i],
-                                                    lws[i].lp,
-                                                    lws[i].scaleFactorInverse,
-                                                    lws[i].offset,
-                                                    lws[i].minIntensity,
-                                                    lws[i].maxIntensity,
-                                                    lws[i].intensityCoefficient,
-                                                    lws[i].ewAttrStart,
-                                                    lws[i].fwiAttrStart,
-                                                    lws[i].hoiAttrStart,
-                                                    lws[i].ampAttrStart));
+      lmws.emplace_back(LasMeasurementWriteStrategy(*lw[i], lws[i]));
     }
   }
   /**

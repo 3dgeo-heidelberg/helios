@@ -3240,11 +3240,31 @@ PYBIND11_MODULE(_helios, m)
            return self.getMeasurementWriterOutputPath().string();
          });
 
+  using helios::filems::LasIntensitySettings;
+  py::class_<LasIntensitySettings>(m, "LasIntensitySettings")
+    .def(py::init<double, double>())
+    .def("metadata", &LasIntensitySettings::metadata)
+    .def("encode",
+         [](LasIntensitySettings const& settings,
+            py::array_t<double> const& power) {
+           auto input = power.unchecked<1>();
+           py::array_t<double> dbm(input.size());
+           py::array_t<std::uint16_t> intensity(input.size());
+           auto values = dbm.mutable_unchecked<1>();
+           auto codes = intensity.mutable_unchecked<1>();
+           for (py::ssize_t i = 0; i < input.size(); ++i) {
+             auto const sample = settings.encode(input(i));
+             values(i) = sample.dbm;
+             codes(i) = sample.intensity;
+           }
+           return py::make_tuple(dbm, intensity);
+         });
+
   py::class_<helios::filems::FMSFacadeFactory,
              std::shared_ptr<helios::filems::FMSFacadeFactory>>
     fms_facade_factory(m, "FMSFacadeFactory");
-  fms_facade_factory
-    .def(py::init<>())
+  fms_facade_factory.def(py::init<>())
+    .def(py::init<LasIntensitySettings>())
 
     .def("build_facade",
          py::overload_cast<const std::string&,

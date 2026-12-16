@@ -32,43 +32,25 @@ public:
                                           glm::dvec3 offset = glm::dvec3(0,
                                                                          0,
                                                                          0),
-                                          double minIntensity = 0.0,
-                                          double deltaIntensity = 1000000.0)
+                                          LasIntensitySettings intensity = {})
     : LasSyncFileMeasurementWriter(
         path,
         compress,
         scaleFactor,
         offset,
-        minIntensity,
-        deltaIntensity,
+        intensity,
         false // Prevent parent from creating LAS writer
-      ) {};
+      )
+  {
+    createLasWriter(path, compress);
+    this->writeStrategy =
+      std::make_shared<LasMeasurementWriteStrategy>(*lw, lws);
+  }
   ~Las14SyncFileMeasurementWriter() override = default;
 
   // ***  CREATE WRITER  *** //
   // *********************** //
-  /**
-   * @brief Creation of the LasWriter itself, including LASpoint
-   * initialization but using LAS14 version instead of LAS10
-   * @param path Path where the file will be save
-   * @param compress Flag to activate/deactivate compression (las/laz format)
-   * @see LasSyncFileWriter::createLasWriter
-   */
-  void createLasWriter(std::string const& path, bool const compress) override
-  {
-    // Craft header and point format for LAS_14 version
-    lws.craft14();
-
-    // Add extra attributes
-    lws.addExtraAttributes();
-
-    // Initialize LASpoint
-    lws.initLASPoint();
-
-    // Create writer from specification
-    lw = lws.makeWriter(path, compress);
-  }
+  void craftSpec(LasWriterSpec& spec) override { spec.craft14(); }
 };
-
 }
 }

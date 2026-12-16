@@ -75,7 +75,9 @@ printMainHelp()
     << "\t\t--zipOutput : Use this flag to generate compressed LAS output"
     << " (LAZ)\n\n"
 
-    << "\t\t--lasScale : Specify the decimal scale factor for LAS output"
+    << "\t\t--lasScale : Specify the decimal scale factor for LAS coordinates"
+    << "\n\t\t--lasIntensityMinDbm <dBm> : Lower intensity bound (default -120)"
+    << "\n\t\t--lasIntensityMaxDbm <dBm> : Upper intensity bound (default 30)"
     << "\n\n"
 
     << "\t\t--parallelization <integer> : Specify the parallelization "

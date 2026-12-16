@@ -52,16 +52,14 @@ public:
     bool const compress = false,
     double const scaleFactor = 0.0001,
     glm::dvec3 const offset = glm::dvec3(0, 0, 0),
-    double const minIntensity = 0.0,
-    double const deltaIntensity = 1000000.0,
+    LasIntensitySettings intensity = {},
     bool const createWriter = true)
     : LasSyncFileWriter<std::vector<Measurement> const&, glm::dvec3 const&>(
         path,
         compress,
         scaleFactor,
         offset,
-        minIntensity,
-        deltaIntensity,
+        intensity,
         false)
   {
     // If construct requires creating the wi
@@ -69,17 +67,7 @@ public:
       // Create the LASWriter
       createLasWriter(path, compress);
       // In-place update LasMeasurementWriteStrategy
-      lmws.emplace(*lw,
-                   lws.lp,
-                   lws.scaleFactorInverse,
-                   lws.offset,
-                   lws.minIntensity,
-                   lws.maxIntensity,
-                   lws.intensityCoefficient,
-                   lws.ewAttrStart,
-                   lws.fwiAttrStart,
-                   lws.hoiAttrStart,
-                   lws.ampAttrStart);
+      lmws.emplace(*lw, lws);
     }
     if (!lmws) {
       throw std::runtime_error(

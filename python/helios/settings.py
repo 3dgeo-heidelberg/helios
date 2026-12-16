@@ -203,6 +203,8 @@ class OutputSettings(Model, UpdateableMixin):
     :param write_waveform: Whether to write the waveform data for the points.
     :param write_pulse: Whether to write the pulse data for the points.
     :param las_scale: The scale to use for writing LAS files. Only used if the output format is set to LAS or LAZ.
+    :param las_intensity_min_dbm: Power mapped to intensity 0 in LAS, LAZ and LASPY.
+    :param las_intensity_max_dbm: Power mapped to intensity 65535.
     :type format: OutputFormat
     :type split_by_channel: bool
     :type output_dir: CreatedDirectory
@@ -217,6 +219,18 @@ class OutputSettings(Model, UpdateableMixin):
     write_waveform: bool = False
     write_pulse: bool = False
     las_scale: Length = 0.0001
+    las_intensity_min_dbm: Annotated[float, Field(allow_inf_nan=False)] = -120.0
+    las_intensity_max_dbm: Annotated[float, Field(allow_inf_nan=False)] = 30.0
+
+    def _post_set(self, field):
+        if self._during_init and field == "las_intensity_max_dbm":
+            self._las_intensity_settings()
+
+    def _las_intensity_settings(self):
+        # Validate the pair after both bounds (including run overrides) are set.
+        return _helios.LasIntensitySettings(
+            self.las_intensity_min_dbm, self.las_intensity_max_dbm
+        )
 
 
 class SampledPulse(Model):

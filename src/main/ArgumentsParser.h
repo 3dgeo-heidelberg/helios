@@ -1,5 +1,7 @@
 #pragma once
 
+#include <filems/util/LasIntensitySettings.h>
+
 #include <string>
 #include <vector>
 
@@ -161,6 +163,7 @@ public:
    * @return Scale factor to be used by the LasSyncFileWriter
    */
   double parseLasScale();
+  helios::filems::LasIntensitySettings parseLasIntensity();
   /**
    * @brief Parse the fixed incidence angle specification.
    * When fixed incidence angle is requested, incidence angle for all

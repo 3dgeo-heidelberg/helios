@@ -82,6 +82,7 @@ helios::filems::FMSFacadeFactory::buildFacade(std::string const& outdir,
   fmsWrite.setMeasurementWriterLas10(las10);
   fmsWrite.setMeasurementWriterZipOutput(zipOutput);
   fmsWrite.setMeasurementWriterLasScale(lasScale);
+  fmsWrite.getMeasurementWriter()->setLasIntensity(intensity);
 
   // Configure trajectory writer
   fmsWrite.setTrajectoryWriter(std::make_shared<TrajectoryWriter>());

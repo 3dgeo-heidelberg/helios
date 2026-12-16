@@ -1,6 +1,7 @@
 #pragma once
 
 #include <SurveyPlayback.h>
+#include <filems/util/LasIntensitySettings.h>
 
 #include <string>
 #include <vector>
@@ -79,7 +80,8 @@ public:
             int kdtType = 1,
             size_t kdtJobs = 1,
             size_t kdtGeomJobs = 1,
-            size_t sahLossNodes = 21);
+            size_t sahLossNodes = 21,
+            filems::LasIntensitySettings intensity = {});
 
   /**
    * @brief Release the resources of the lidar simulation (typically this

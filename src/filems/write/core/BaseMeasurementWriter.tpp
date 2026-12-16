@@ -102,9 +102,7 @@ BaseMeasurementWriter<WriteArgs...>::setOutputFilePath(
                        isZipOutput(), // Zip flag
                        getLasScale(), // Scale factor
                        shift,         // Offset
-                       0.0,           // Min intensity
-                       1000000.0      // Delta intensity
-      );
+                       lasIntensity);
       LOG_DEBUG("Created synchronous file writer!");
       writers[path] = sfw;
       LOG_DEBUG("Stored synchronous file writer!");

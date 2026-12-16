@@ -817,3 +817,9 @@ See also our notebooks:
 
 .. _example scene for moving toyblocks: https://github.com/3dgeo-heidelberg/helios/blob/main/data/scenes/toyblocks/moving_toyblocks_scene.xml
 .. _dyn scene folder: https://github.com/3dgeo-heidelberg/helios/tree/main/data/scenes/dyn
+
+
+LAS intensity bounds
+====================
+
+For LAS and LAZ, use ``--lasIntensityMinDbm`` (default −120) and ``--lasIntensityMaxDbm`` (default 30) to set the powers mapped to intensity codes 0 and 65535. Both values must be finite and the upper bound must exceed the lower bound. For example, use ``--lasIntensityMinDbm -90`` and ``--lasIntensityMaxDbm 0`` to cover 1 pW to 1 mW. The ``--lasScale`` option controls coordinate precision independently. See :ref:`las-intensity`.

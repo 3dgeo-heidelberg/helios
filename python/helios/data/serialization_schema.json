@@ -1267,7 +1267,9 @@
         "output_dir": {},
         "write_waveform": {},
         "write_pulse": {},
-        "las_scale": {}
+        "las_scale": {},
+        "las_intensity_min_dbm": { "type": "number" },
+        "las_intensity_max_dbm": { "type": "number" }
       }
     },
     "fields_helios_survey_Survey": {
