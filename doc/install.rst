@@ -43,6 +43,8 @@ If you intend to contribute to the development of HELIOS, we recommend a locally
     # We had issues with incompatible system compilers before.
     conda install -c conda-forge gcc gxx
 
+    # On Windows, make sure you use an up-to-date Visual Studio (2022 or newer, with all updates installed),
+    # otherwise linking against the conda-forge LAStools library may fail with unresolved "__std_*" symbols.
     python -m pip install --no-build-isolation --config-settings=build-dir="build" -v -e .
 
 This will install the HELIOS Python package in editable mode and expose the
