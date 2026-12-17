@@ -7,7 +7,7 @@ from helios.platforms import (
     TrajectorySettings,
     _specify_platform_settings_type,
 )
-from helios.scanner import Scanner, ScannerSettings
+from helios.scanner import Scanner, ScannerSettings, _restore_scanner_pulses
 from helios.scene import DynamicScene, StaticScene, _Scene
 from helios.callbacks import (
     CPP_HOOK_END_OF_LEG_POLICY_MAP,
@@ -124,6 +124,7 @@ class Survey(Model, cpp_class=_helios.Survey):
     gps_time: datetime = datetime.now(timezone.utc)
     full_waveform_settings: FullWaveformSettings = FullWaveformSettings()
     # Configuration overrides survive YAML replay of an XML-loaded survey.
+    _serialization_restore_fields = {"scanner": _restore_scanner_pulses}
     _serialization_replace_model_fields = frozenset({"full_waveform_settings"})
 
     @validate_call(config={"arbitrary_types_allowed": True})

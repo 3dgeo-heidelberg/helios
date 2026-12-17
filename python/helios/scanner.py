@@ -15,8 +15,9 @@ from helios.validation import (
     validate_xml_file,
 )
 from helios.rotation import Rotation
+from helios.settings import SampledPulse
 from pydantic import Field, NonNegativeInt, PositiveFloat, PositiveInt, validate_call
-from typing import Annotated, Callable, Optional
+from typing import Annotated, Callable, Literal, Optional
 
 import _helios
 import math
@@ -203,6 +204,9 @@ class ScanningDevice(Model, cpp_class=_helios.ScanningDevice):
     atmospheric_visibility: Length = 23_000.0
     received_energy_min: Power = 0.0001
     max_returns: NonNegativeInt = 0
+    # Assign the definition before selecting a sampled shape.
+    sampled_pulse: Optional[SampledPulse] = None
+    pulse_shape: Literal["gamma", "gaussian", "sampled"] = "gamma"
 
     detector: Detector = Detector()
     head: ScannerHead = ScannerHead()
@@ -229,6 +233,8 @@ class ScanningDevice(Model, cpp_class=_helios.ScanningDevice):
         )
 
     def _pre_set(self, field, value):
+        if field == "sampled_pulse" and value is None and self.pulse_shape == "sampled":
+            raise ValueError("sampled pulse shape requires sampled_pulse")
         if field in {"beam_divergence_x", "beam_divergence_y"} and value is None:
             return self.beam_divergence
         return value
@@ -468,11 +474,36 @@ class Scanner(Model, cpp_class=_helios.Scanner):
         return scanner
 
 
+def _restore_device_pulse(device, saved):
+    if not isinstance(saved, ScanningDevice):
+        raise ValueError("Expected a scanning device")
+    device.sampled_pulse = saved.sampled_pulse
+    device.pulse_shape = saved.pulse_shape
+
+
+def _restore_channel_pulses(channels, saved):
+    if len(channels) != len(saved):
+        raise ValueError("Serialized channel count differs from the XML scanner")
+    for device, source in zip(channels, saved):
+        _restore_device_pulse(device, source)
+
+
+def _restore_scanner_pulses(scanner, saved):
+    if type(scanner) is not type(saved):
+        raise ValueError("Serialized scanner type differs from the XML survey")
+    if isinstance(scanner, SingleScanner):
+        _restore_device_pulse(scanner.device, saved.device)
+    else:
+        _restore_channel_pulses(scanner.channels, saved.channels)
+
+
 class SingleScanner(Scanner, cpp_class=_helios.SingleScanner):
+    _serialization_restore_fields = {"device": _restore_device_pulse}
     device: ScanningDevice
 
 
 class MultiScanner(Scanner, cpp_class=_helios.MultiScanner):
+    _serialization_restore_fields = {"channels": _restore_channel_pulses}
     channels: tuple[ScanningDevice, ...]
 
 

@@ -916,8 +916,6 @@ PYBIND11_MODULE(_helios, m)
   fwf_settings.def(py::init<>())
     .def(py::init<const FWFSettings&>(), py::arg("fwfSettings"))
     .def_readwrite("sample_spacing", &FWFSettings::sampleSpacing_s)
-    .def_readwrite("pulse_shape", &FWFSettings::pulseShape)
-    .def_readwrite("sampled_pulse", &FWFSettings::sampledPulse)
     .def_readwrite("evaluation_tail_tolerance",
                    &FWFSettings::evaluationTailTolerance)
     .def_readwrite("recording_tail_tolerance",
@@ -1958,6 +1956,12 @@ PYBIND11_MODULE(_helios, m)
          py::arg("x"),
          py::arg("y"))
 
+    .def_property("pulse_shape",
+                  &ScanningDevice::getPulseShape,
+                  &ScanningDevice::setPulseShape)
+    .def_property("sampled_pulse",
+                  &ScanningDevice::getSampledPulse,
+                  &ScanningDevice::setSampledPulse)
     .def_property("id", &ScanningDevice::getId, &ScanningDevice::setId)
     .def_property("supported_pulse_frequencies",
                   &ScanningDevice::getSupportedPulseFrequencies,

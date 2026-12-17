@@ -1235,12 +1235,18 @@ def _deserialize_model_document(
                 method(**kwargs)
 
     replace_model_fields = getattr(model_cls, "_serialization_replace_model_fields", ())
+    restore_fields = getattr(model_cls, "_serialization_restore_fields", {})
     parsed_fields: dict[str, Any] = {}
     for field_name, annotation in get_all_annotations(model_cls).items():
         if field_name not in document["fields"]:
             continue
 
         serialized_value = document["fields"][field_name]
+        if model_obj is not None and field_name in restore_fields:
+            # Apply selected overrides without replacing XML-created devices.
+            saved = _expand_serialized_value(serialized_value, source_dir, context)
+            restore_fields[field_name](getattr(model_obj, field_name), saved)
+            continue
         if (
             model_obj is not None
             and field_name not in replace_model_fields

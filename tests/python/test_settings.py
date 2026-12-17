@@ -240,13 +240,11 @@ def test_fullwaveform_settings_rejects_invalid_window_from_xml(tmp_path):
         Survey.from_xml(xml_file)
 
 
-@pytest.mark.parametrize("shape", ["gamma", "gaussian"])
-def test_analytic_waveform_settings_roundtrip(tmp_path, shape):
+def test_waveform_settings_roundtrip(tmp_path):
     settings = FullWaveformSettings(
         sample_spacing="0.2 ns",
         peak_window="1 ns",
         max_recording_span="100 ns",
-        pulse_shape=shape,
         recording_tail_tolerance=1e-6,
         evaluation_tail_tolerance=1e-5,
     )
@@ -259,7 +257,6 @@ def test_analytic_waveform_settings_roundtrip(tmp_path, shape):
     assert restored.sample_spacing == pytest.approx(0.2e-9)
     assert restored.peak_window == pytest.approx(1e-9)
     assert restored.max_recording_span == pytest.approx(100e-9)
-    assert restored.pulse_shape == shape
     assert not hasattr(restored, "correct_peak_offset")
     assert restored.recording_tail_tolerance == 1e-6
     assert restored.evaluation_tail_tolerance == 1e-5
@@ -296,7 +293,8 @@ def test_legacy_waveform_constructor_and_yaml(tmp_path):
         {"peak_window": 0.1e-9},
         {"recording_tail_tolerance": 0},
         {"recording_tail_tolerance": 1},
-        {"pulse_shape": "triangle"},
+        {"pulse_shape": "gamma"},
+        {"sampled_pulse": None},
         {"max_recording_span": -1},
     ],
 )

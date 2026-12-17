@@ -465,8 +465,6 @@ def test_fwf_settings_to_string():
         'FWFSettings "":\n'
         "evaluationTailTolerance = 0.0001\n"
         "sampleSpacing_s = 2.5e-10\n"
-        "pulseShape = gamma\n"
-        "sampledPulse = none\n"
         "recordingTailTolerance = 0.0001\n"
         "minEchoWidth = 2.5\n"
         "peakEnergy = 500\n"

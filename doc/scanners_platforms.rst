@@ -86,7 +86,9 @@ Parameter names used in the XML definitions are included in parentheses.
 
 
 * ``supported_pulse_frequencies`` (XML: ``pulseFreqs_Hz``): List of supported pulse frequencies.
-* ``pulse_length`` (XML: ``pulseLength_ns``): Laser pulse length/duration (default: 4.0 ns).
+* ``pulse_length`` (XML: ``pulseLength_ns``): Full width at half maximum of the analytic pulse (default 4 ns).
+* ``pulse_shape`` (XML ``pulseShape``) selects ``"gamma"`` (default) or ``"gaussian"``. Each XML channel inherits the scanner's shape unless it supplies its own. Python and YAML also support ``"sampled"``.
+* ``sampled_pulse`` supplies a :class:`helios.SampledPulse` for the sampled shape. Its time coordinates determine the duration independently of ``pulse_length``.
 * ``wavelength`` (XML: ``wavelength_nm``): Wavelength (default: 1064 nm).
 * ``pulse_amplitude`` (XML: ``pulseAmplitude_W``): Effective peak optical power of the entire emitted beam before footprint truncation (default: 1.0 W, a reference amplitude). Supply or calibrate this value for the operating conditions. It is not inferred from average power or pulse frequency. See :ref:`pulse_amplitude` for migration.
 
@@ -195,7 +197,6 @@ These are usually set at the survey level (overwriting whatever is defined in th
 * ``sample_spacing`` (XML: ``sampleSpacing_ns``)
 * ``max_recording_span`` (XML: ``maxRecordingSpan_ns``)
 * ``peak_window`` (XML: ``peakWindow_ns``)
-* ``pulse_shape`` (XML: ``pulseShape``)
 
 **Other parameters**:
 

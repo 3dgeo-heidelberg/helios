@@ -978,6 +978,8 @@ XmlAssetsLoader::createScannerFromXml(tinyxml2::XMLElement* scannerNode)
     baseScanDev.setBeamRotation(beamRotation_rad);
     baseScanDev.setReceivedEnergyMin(XmlUtils::getAttributeCast<double>(
       scannerNode, "receivedEnergyMin_W", 0.0001));
+    if (auto shape = scannerNode->Attribute("pulseShape"))
+      baseScanDev.setPulseShape(shape);
     std::vector<ScanningDevice> scanDevs(nChannels, baseScanDev);
     scanner =
       std::make_shared<MultiScanner>(std::move(scanDevs), id, pulseFreqs);
@@ -1025,6 +1027,8 @@ XmlAssetsLoader::createScannerFromXml(tinyxml2::XMLElement* scannerNode)
     scanner->setScannerHead(createScannerHeadFromXml(scannerNode));
     // Parse full waveform settings
     std::shared_ptr<FWFSettings> settings = std::make_shared<FWFSettings>();
+    if (auto shape = scannerNode->Attribute("pulseShape"))
+      scanner->getScanningDevice(0).setPulseShape(shape);
     settings->pulseLength_s = pulseLength_s;
     scanner->applySettingsFWF(*createFWFSettingsFromXml(
       scannerNode->FirstChildElement("FWFSettings"), settings));
@@ -1448,11 +1452,9 @@ XmlAssetsLoader::createFWFSettingsFromXml(tinyxml2::XMLElement* node,
                                             "maxFullwaveRange_ns",
                                             "maxRecordingSpan_m",
                                             settings->maxRecordingSpan_s);
-    settings->pulseShape = XmlUtils::getAttributeCast<std::string>(
-      node, "pulseShape", settings->pulseShape);
-    if (settings->pulseShape == "sampled")
-      throw std::invalid_argument(
-        "Sampled pulses are supported through Python and YAML only");
+    if (node->Attribute("pulseShape"))
+      throw HeliosException(
+        "Set pulseShape on scanner or channel instead of FWFSettings");
     settings->evaluationTailTolerance = XmlUtils::getAttributeCast<double>(
       node, "evaluationTailTolerance", settings->evaluationTailTolerance);
     settings->recordingTailTolerance = XmlUtils::getAttributeCast<double>(
@@ -1544,6 +1546,13 @@ XmlAssetsLoader::fillScanningDevicesFromChannels(
         LOG_WARN(ss.str());
       }
     }
+    scanner->setPulseLength(
+      1e-9 * XmlUtils::getAttributeCast<double>(
+               chan, "pulseLength_ns", scanner->getPulseLength(idx) * 1e9),
+      idx);
+    auto& device = scanner->getScanningDevice(idx);
+    if (auto shape = chan->Attribute("pulseShape"))
+      device.setPulseShape(shape);
     // Check full waveform settings update
     elem = chan->FirstChildElement("FWFSettings");
     if (elem != nullptr) {
@@ -1750,10 +1759,6 @@ XmlAssetsLoader::fillScanningDevicesFromChannels(
                       readBeamOriginShift(chan, parentShift));
     scanner->setBeamRotation(
       readBeamRotation(chan, scanner->getBeamRotation(idx)), idx);
-    scanner->setPulseLength(
-      1e-9 * XmlUtils::getAttributeCast<double>(
-               chan, "pulseLength_ns", scanner->getPulseLength(idx) * 1e9),
-      idx);
     if (XmlUtils::hasAttribute(chan, "wavelength_nm")) {
       scanner->setWavelength(
         (XmlUtils::getAttributeCast<int>(chan, "wavelength_nm", 1064)) * 1e-9,

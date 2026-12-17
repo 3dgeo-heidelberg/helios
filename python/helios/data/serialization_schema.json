@@ -1087,10 +1087,8 @@
         "sample_spacing": {},
         "peak_window": {},
         "max_recording_span": {},
-        "pulse_shape": {},
         "evaluation_tail_tolerance": {},
-        "recording_tail_tolerance": {},
-        "sampled_pulse": {}
+        "recording_tail_tolerance": {}
       }
     },
     "fields_helios_platforms_StaticPlatform": {
@@ -1232,6 +1230,8 @@
         "atmospheric_visibility": {},
         "received_energy_min": {},
         "max_returns": {},
+        "sampled_pulse": {},
+        "pulse_shape": {},
         "detector": {},
         "head": {},
         "pulse_amplitude": {},

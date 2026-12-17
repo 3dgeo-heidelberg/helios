@@ -212,6 +212,7 @@ Scanner::toString()
   std::size_t const numDevices = getNumDevices();
   for (std::size_t i = 0; i < numDevices; ++i) {
     ss << "Device[" << i << "]: " << getDeviceId(i) << "\n"
+       << "\tPulse Shape: " << getScanningDevice(i).getPulseShape() << "\n"
        << "\tWhole-beam Pulse Amplitude: " << getPulseAmplitude(i) << " W\n"
        << "\tBeam Divergence: " << getBeamDivergenceX(i) * 1e3 << " / "
        << getBeamDivergenceY(i) * 1e3 << " mrad (X/Y)\n"

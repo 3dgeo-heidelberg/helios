@@ -437,7 +437,7 @@ TEST_CASE("Channels own independent subray geometry and weights", "[energy]")
   auto const method =
     GENERATE(BeamSamplingMethod::Polar, BeamSamplingMethod::Cartesian);
   scanner.getFWFSettings(1).beamSamplingMethod = method;
-  scanner.getFWFSettings(1).pulseShape = "gaussian";
+  scanner.getScanningDevice(1).setPulseShape("gaussian");
   scanner.setPulseLength(10e-9, 1);
   scanner.setBeamRotation(PI / 4, 1);
   REQUIRE(scanner.getBeamRotation(0) == 0.0);
@@ -873,7 +873,7 @@ TEST_CASE("Waveform evaluates exact fractional returns including distant tails",
   auto scanner = energyScanner();
   scanner->setDetector(
     std::make_shared<FullWaveformPulseDetector>(scanner, 0.0, 0.01));
-  scanner->getFWFSettings().pulseShape = shape;
+  scanner->getScanningDevice(0).setPulseShape(shape);
   scanner->getFWFSettings().evaluationTailTolerance = 0;
   scanner->preparePulse();
   WaveformTestScene scene;
@@ -932,11 +932,12 @@ TEST_CASE("Centered waveform peaks agree with reported ranges and preserve "
   scanner->setDetector(
     std::make_shared<FullWaveformPulseDetector>(scanner, 0.0, 0.01));
   auto& settings = scanner->getFWFSettings();
-  settings.pulseShape = shape;
+  auto& device = scanner->getScanningDevice(0);
   if (shape == "sampled")
-    settings.sampledPulse =
+    device.setSampledPulse(
       std::make_shared<SampledPulse>(std::vector<double>{ -4, 0, 2, 5, 9 },
-                                     std::vector<double>{ 0, 0.4, 1, 0.5, 0 });
+                                     std::vector<double>{ 0, 0.4, 1, 0.5, 0 }));
+  device.setPulseShape(shape);
   settings.sampleSpacing_s = 0.005 / (SPEEDofLIGHT_mPerSec / 2.0);
   settings.peakWindow_s = 0.01 / (SPEEDofLIGHT_mPerSec / 2.0);
   scanner->preparePulse();

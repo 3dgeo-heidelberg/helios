@@ -61,6 +61,8 @@ ScanningDevice::ScanningDevice(ScanningDevice const& scdev)
   this->apexDepth_m = scdev.apexDepth_m;
   this->beamRotation_rad = scdev.beamRotation_rad;
   this->pulseLength_s = scdev.pulseLength_s;
+  this->pulseShape = scdev.pulseShape;
+  this->sampledPulse = scdev.sampledPulse;
   this->pulseAmplitude_W = scdev.pulseAmplitude_W;
   this->efficiency = scdev.efficiency;
   this->receiverDiameter_m = scdev.receiverDiameter_m;
@@ -373,15 +375,33 @@ ScanningDevice::computeSubrays(
 }
 
 void
+ScanningDevice::setPulseShape(std::string const& shape)
+{
+  if (shape != "gamma" && shape != "gaussian" && shape != "sampled")
+    throw std::invalid_argument(
+      "pulseShape must be gamma, gaussian or sampled");
+  if (shape == "sampled" && !sampledPulse)
+    throw std::invalid_argument("sampled pulse shape requires sampled_pulse");
+  pulseShape = shape;
+}
+
+void
+ScanningDevice::setSampledPulse(std::shared_ptr<SampledPulse> pulse)
+{
+  if (!pulse && pulseShape == "sampled")
+    throw std::invalid_argument("sampled pulse shape requires sampled_pulse");
+  sampledPulse = std::move(pulse);
+}
+
+void
 ScanningDevice::preparePulse()
 {
   FWF_settings.validate();
-  if (FWF_settings.pulseShape == "sampled") {
-    pulseModel = FWF_settings.sampledPulse;
+  if (pulseShape == "sampled") {
+    pulseModel = sampledPulse;
   } else
-    pulseModel = PulseShape::create(FWF_settings.pulseShape,
-                                    pulseLength_s * 1e9,
-                                    FWF_settings.recordingTailTolerance);
+    pulseModel = PulseShape::create(
+      pulseShape, pulseLength_s * 1e9, FWF_settings.recordingTailTolerance);
   evaluationBounds =
     pulseModel->evaluationBounds(FWF_settings.evaluationTailTolerance);
 }

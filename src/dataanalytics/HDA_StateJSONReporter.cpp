@@ -206,6 +206,12 @@ HDA_StateJSONReporter::reportScanner()
      << craftEntry("beamRotation_rad", sc->getBeamRotation(), 4)
      << craftEntry("beamDivergenceX_rad", sc->getBeamDivergenceX(), 4)
      << craftEntry("beamDivergenceY_rad", sc->getBeamDivergenceY(), 4)
+     << craftEntry(
+          "pulseShape", sc->getScanningDevice(0).getPulseShape(), 4, true)
+     << craftEntry(
+          "hasSampledPulse",
+          static_cast<bool>(sc->getScanningDevice(0).getSampledPulse()),
+          4)
      << craftEntry("pulseLength_s", sc->getPulseLength(), 4)
      << craftEntry("pulseFreq_Hz", sc->getPulseFreq_Hz(), 4)
      << craftEntry("deviceID", sc->getDeviceId(), 4, true)
@@ -441,8 +447,6 @@ HDA_StateJSONReporter::craftEntry(std::string const& key,
   int const d2 = depth + 1;
   ss << openEntry(key, depth, EntryType::OBJECT)
      << craftEntry("sampleSpacing_s", fs.sampleSpacing_s, d2)
-     << craftEntry("pulseShape", fs.pulseShape, d2)
-     << craftEntry("hasSampledPulse", static_cast<bool>(fs.sampledPulse), d2)
      << craftEntry("evaluationTailTolerance", fs.evaluationTailTolerance, d2)
      << craftEntry("recordingTailTolerance", fs.recordingTailTolerance, d2)
      << craftEntry("minEchoWidth", fs.minEchoWidth, d2)

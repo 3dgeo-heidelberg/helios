@@ -3,7 +3,6 @@
 #include "Asset.h"
 #include "BeamSampling.h"
 #include <maths/MathConstants.h>
-#include <maths/PulseShape.h>
 
 #include <cmath>
 #include <ostream>
@@ -24,8 +23,6 @@ public:
    * @brief Temporal sample spacing (seconds)
    */
   double sampleSpacing_s = 0.25e-9;
-  std::string pulseShape = "gamma";
-  std::shared_ptr<SampledPulse> sampledPulse;
   double recordingTailTolerance = 1e-4;
   double evaluationTailTolerance = 1e-4;
   /**
@@ -119,12 +116,6 @@ public:
         recordingTailTolerance >= 1)
       throw std::invalid_argument(
         "recordingTailTolerance must be between 0 and 1");
-    if (pulseShape != "gamma" && pulseShape != "gaussian" &&
-        pulseShape != "sampled")
-      throw std::invalid_argument(
-        "pulseShape must be gamma, gaussian or sampled");
-    if (pulseShape == "sampled" && !sampledPulse)
-      throw std::invalid_argument("sampled pulse shape requires sampledPulse");
   }
   void validateBeamSampling() const
   {
@@ -146,8 +137,6 @@ public:
     ss << "FWFSettings \"" << id << "\":\n"
        << "evaluationTailTolerance = " << evaluationTailTolerance << "\n"
        << "sampleSpacing_s = " << sampleSpacing_s << "\n"
-       << "pulseShape = " << pulseShape << "\n"
-       << "sampledPulse = " << (sampledPulse ? "present" : "none") << "\n"
        << "recordingTailTolerance = " << recordingTailTolerance << "\n"
        << "minEchoWidth = " << minEchoWidth << "\n"
        << "peakEnergy = " << peakEnergy << "\n"

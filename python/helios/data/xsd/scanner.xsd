@@ -45,7 +45,6 @@
                                             <xs:attribute type="xs:double" name="sampleSpacing_ns"/>
                                             <xs:attribute type="xs:double" name="peakWindow_ns"/>
                                             <xs:attribute type="xs:double" name="maxRecordingSpan_ns"/>
-                                            <xs:attribute type="xs:string" name="pulseShape"/>
                                             <xs:attribute type="xs:double" name="evaluationTailTolerance"/>
                                             <xs:attribute type="xs:double" name="recordingTailTolerance"/>
                                             <xs:attribute type="xs:float" name="maxFullwaveRange_ns"/>
@@ -109,7 +108,6 @@
                                                                     <xs:attribute type="xs:double" name="sampleSpacing_ns"/>
                                                                     <xs:attribute type="xs:double" name="peakWindow_ns"/>
                                                                     <xs:attribute type="xs:double" name="maxRecordingSpan_ns"/>
-                                                                    <xs:attribute type="xs:string" name="pulseShape"/>
                                                                     <xs:attribute type="xs:double" name="evaluationTailTolerance"/>
                                                                     <xs:attribute type="xs:double" name="recordingTailTolerance"/>
                                                                     <xs:attribute type="xs:float" name="maxFullwaveRange_ns"/>
@@ -171,6 +169,7 @@
                                             <xs:attribute type="xs:string" name="name" use="optional"/>
                                             <xs:attribute type="opticsType" name="optics" use="optional"/>
                                             <xs:attribute type="xs:float" name="pulseLength_ns" use="optional"/>
+                                            <xs:attribute type="xs:string" name="pulseShape"/>
                                             <xs:attribute type="xs:float" name="rangeMin_m" use="optional"/>
                                             <xs:attribute type="xs:float" name="rangeMax_m" use="optional"/>
                                             <xs:attribute type="xs:float" name="scanAngleMax_deg" use="optional"/>
@@ -216,6 +215,7 @@
                         <xs:attribute type="opticsType" name="optics" use="required"/>
                         <xs:attribute type="xs:string" name="pulseFreqs_Hz" use="optional"/>
                         <xs:attribute type="xs:float" name="pulseLength_ns" use="optional"/>
+                        <xs:attribute type="xs:string" name="pulseShape"/>
                         <xs:attribute type="xs:float" name="rangeMin_m" use="optional"/>
                         <xs:attribute type="xs:float" name="rangeMax_m" use="optional"/>
                         <xs:attribute type="xs:float" name="scanAngleMax_deg" use="optional"/>

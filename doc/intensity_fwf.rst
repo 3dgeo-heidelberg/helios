@@ -73,7 +73,7 @@ The scanner parameters ``beam_divergence_x`` and ``beam_divergence_y`` (XML: ``b
 
 ``beam_divergence`` (XML: ``beamDivergence_rad``) remains circular shorthand. At each scanner or channel:
 
-* No divergence given: in XML, inherit the parent pair; otherwise use the default of 0.0003 rad on both axes.
+* No divergence given: in XML, inherit the parent pair. Otherwise use the default of 0.0003 rad on both axes.
 * One axis alone: use that value for both axes.
 * Two axes: use the explicit pair.
 * Scalar plus axes: use the scalar for both, then override the explicitly supplied axes.
@@ -193,10 +193,6 @@ The quality of the simulation can be adjusted by the full waveform settings, in 
    * - ``peak_window`` (``peakWindow_ns``)
      - 1 ns
      - Peak validation neighborhood; at least twice the sample spacing.
-
-   * - ``pulse_shape`` (``pulseShape``)
-     - gamma
-     - Unit-peak shape: ``gamma`` or ``gaussian`` in XML; Python/YAML also support ``sampled``.
 
    * - ``recording_tail_tolerance`` (``recordingTailTolerance``)
      - 0.0001
@@ -345,7 +341,7 @@ Pulse amplitude
 
 ``pulse_amplitude`` (XML: ``pulseAmplitude_W``) is the effective peak optical power of the **entire emitted beam** before footprint truncation.
 The default of 1 W is a reference amplitude, not a scanner specification.
-Supply or calibrate the value for the operating conditions; HELIOS++ does not infer it from the average power, pulse frequency or pulse length given in data sheets.
+Supply or calibrate the value for the operating conditions. HELIOS++ does not infer it from the average power, pulse frequency or pulse length given in data sheets.
 
 Each subray receives a fixed fraction of this power (see :ref:`amplitude_evaluation`).
 The sum of these fractions depends only on ``beam_sampling_factor``, not on the number of subrays, so changing ``beam_sample_quality`` does not change the total emitted power.
@@ -404,7 +400,7 @@ Pulse shapes in range coordinates
 
 The implementation uses the abstract ``PulseShape`` interface with ``GammaPulse``, ``GaussianPulse``, and ``SampledPulse`` implementations. Each scanning device holds an immutable prepared pulse selected by the factory. Waveform assembly uses the same interface for all shapes.
 
-Reconstruction and peak extraction use metres. The scanner's ``pulse_length`` (XML: ``pulseLength_ns``) remains a temporal FWHM specification and is converted once using :math:`x=ct/2`. Subray returns retain their exact geometric ranges :math:`r_i` and dimensionless received/whole-beam peak-power ratios :math:`A_i`.
+Reconstruction and peak extraction use metres. For analytic shapes, the device's ``pulse_length`` (XML: ``pulseLength_ns``) remains a temporal FWHM specification and is converted once using :math:`x=ct/2`. Subray returns retain their exact geometric ranges :math:`r_i` and dimensionless received/whole-beam peak-power ratios :math:`A_i`.
 
 The default gamma pulse is
 
@@ -438,7 +434,7 @@ At each range sample :math:`x_k`, HELIOS++ directly evaluates
 
 For gamma, automatic bounds extend from the nearest return minus :math:`2\rho` to the furthest return plus the falling-flank tolerance crossing minus :math:`2\rho`. For Gaussian, the pulse-relative bounds are :math:`\pm\sigma_r\sqrt{-2\ln\epsilon}`, where :math:`\epsilon` is ``recording_tail_tolerance`` (XML: ``recordingTailTolerance``, default ``1e-4``), the pulse amplitude relative to its peak at the recording bounds. These bounds are combined with the nearest and furthest return. The tolerance controls the recording interval, not an absolute error bound for the summed signal.
 
-The grid starts at the nearest return plus the pulse's lower recording bound, without rounding this origin to a multiple of the sample spacing. For gamma pulses this is exactly the nearest return; Gaussian and sampled pulses retain any leading flank before their reference. The upper bound rounds outwards to a grid point relative to this origin. Translating all returns translates the grid by the same amount. ``max_recording_span`` (XML: ``maxRecordingSpan_ns``), if positive, caps the interval from its first sample without including a sample beyond the cap. Distant returns increase sample count and memory, never the sample spacing. Allocation/index overflow raises an error rather than silently reducing resolution.
+The grid starts at the nearest return plus the pulse's lower recording bound, without rounding this origin to a multiple of the sample spacing. For gamma pulses this is exactly the nearest return. Gaussian and sampled pulses retain any leading flank before their reference. The upper bound rounds outwards to a grid point relative to this origin. Translating all returns translates the grid by the same amount. ``max_recording_span`` (XML: ``maxRecordingSpan_ns``), if positive, caps the interval from its first sample without including a sample beyond the cap. Distant returns increase sample count and memory, never the sample spacing. Allocation/index overflow raises an error rather than silently reducing resolution.
 
 
 .. figure:: img/waveform.svg
@@ -457,12 +453,12 @@ Waveform export retains its existing layout. Endpoint metadata is physical round
 Configuration migration
 -----------------------
 
-Python uses ``sample_spacing``, ``peak_window``, ``max_recording_span``,
-``pulse_shape`` and ``recording_tail_tolerance``. Numeric durations are seconds; explicit time units are also accepted. Internally durations convert to ranges using ``range = time * c / 2``::
+Set ``pulse_shape`` on each scanning device. In XML, set ``pulseShape`` on ``<scanner>`` or ``<channel>``. Channels inherit the scanner's shape by default.
+Waveform settings control sampling and recording for all devices. Numeric durations are seconds; explicit time units are also accepted. Internally durations convert to ranges using ``range = time * c / 2``::
 
+   scanner.device.pulse_shape = "gaussian"
    settings = helios.FullWaveformSettings(
        sample_spacing="0.25 ns", peak_window="1 ns",
-       pulse_shape="gaussian",
        recording_tail_tolerance=1e-4,
    )
 
@@ -478,9 +474,8 @@ Custom pulses are supplied as relative time coordinates and nonnegative amplitud
        offsets=["-2 ns", "0 ns", "3 ns"],
        amplitudes=[0, 1, 0],
    )
-   survey.full_waveform_settings = helios.FullWaveformSettings(
-       pulse_shape="sampled", sampled_pulse=pulse,
-   )
+   survey.scanner.device.sampled_pulse = pulse
+   survey.scanner.device.pulse_shape = "sampled"
    survey.to_yaml("survey.yaml", shallow=True)
 
 Bare numeric offsets and ``peak_offset`` use seconds in the high-level Python API. Coordinates must be finite and strictly increasing. Nonuniform spacing is supported. At least two samples are required. Amplitudes must be finite, nonnegative, and have a positive maximum. They are normalized to unit peak, leaving absolute peak power under the scanner's amplitude setting.
@@ -489,7 +484,7 @@ Evaluation uses linear interpolation between supplied samples and zero outside t
 
 The reference peak is inferred for a unique maximum. Tied maxima or a maximum plateau require an explicit ``peak_offset`` located at a maximum of the interpolated shape. That reference is subtracted from the input coordinates before runtime evaluation. Original coordinates and the optional selector are preserved for inspection and serialization.
 
-Settings retain custom definitions through preparation, copying, and both inline and referenced YAML round trips. Configure pulses before running the simulation. Concurrent reconfiguration is unsupported. Custom pulse input is not supported in XML. Changing ``pulse_shape`` to an analytic shape retains but ignores ``sampled_pulse``.
+Devices retain custom definitions through preparation, copying, and both inline and referenced YAML round trips. Configure pulses before running the simulation. Concurrent reconfiguration is unsupported. Custom pulse input is not supported in XML. Changing ``pulse_shape`` to an analytic shape retains but ignores ``sampled_pulse``.
 
 Low-level ``SampledPulse`` constructor coordinates are explicitly named ``offsets_ns`` and ``peak_offset_ns`` and use nanoseconds. All runtime models evaluate offsets and expose ``recording_bounds`` in range-equivalent metres.
 

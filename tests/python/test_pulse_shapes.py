@@ -7,7 +7,14 @@ import pytest
 import yaml
 
 import _helios
-from helios import FullWaveformSettings, SampledPulse, Scanner, Survey
+from helios import (
+    FullWaveformSettings,
+    SampledPulse,
+    Scanner,
+    ScanningDevice,
+    Survey,
+    scanner_from_name,
+)
 
 
 def test_sampled_definition_units_ownership_and_immutability():
@@ -64,31 +71,31 @@ def test_pulse_settings_yaml_and_cpp_roundtrip(tmp_path, shallow, explicit):
         amplitudes=[0, 5, 0],
         peak_offset="1 ns" if explicit else None,
     )
-    settings = FullWaveformSettings(
-        pulse_shape="sampled",
-        sampled_pulse=pulse,
-    )
-    path = settings.to_yaml(tmp_path / "settings.yaml", shallow=shallow)
-    restored = FullWaveformSettings.from_yaml(path)
+    device = scanner_from_name("riegl_vz_400").device
+    device.sampled_pulse = pulse
+    device.pulse_shape = "sampled"
+    path = device.to_yaml(tmp_path / "device.yaml", shallow=shallow)
+    restored = ScanningDevice.from_yaml(path)
     for result in [
         restored,
-        copy.deepcopy(settings),
-        FullWaveformSettings._from_cpp(settings._to_cpp()),
+        copy.deepcopy(device),
+        ScanningDevice._from_cpp(device._cpp_object),
     ]:
+        assert result.pulse_shape == "sampled"
         assert result.sampled_pulse.offsets == pytest.approx(pulse.offsets)
         assert result.sampled_pulse.amplitudes == pulse.amplitudes
         assert result.sampled_pulse.peak_offset == pulse.peak_offset
-        assert result._to_cpp().sampled_pulse.evaluate(0) == pytest.approx(1)
-    settings.pulse_shape = "gamma"
-    assert settings.sampled_pulse is pulse
-    settings.pulse_shape = "sampled"
+        assert result._cpp_object.sampled_pulse.evaluate(0) == pytest.approx(1)
+    device.pulse_shape = "gamma"
+    assert device.sampled_pulse is pulse
+    device.pulse_shape = "sampled"
     with pytest.raises(ValueError, match="requires sampled_pulse"):
-        settings.sampled_pulse = None
-    assert settings.sampled_pulse is pulse
+        device.sampled_pulse = None
+    assert device.sampled_pulse is pulse
 
 
 def test_peak_centered_settings_serialization_version(tmp_path):
-    settings = FullWaveformSettings(pulse_shape="gaussian")
+    settings = FullWaveformSettings()
     assert not hasattr(_helios.GaussianPulse(4), "peak_offset")
     path = settings.to_yaml(tmp_path / "settings.yaml")
     data = yaml.safe_load(path.read_text())
@@ -96,15 +103,42 @@ def test_peak_centered_settings_serialization_version(tmp_path):
     assert "gaussian_mean" not in data["fields"]
     assert "correct_peak_offset" not in data["fields"]
     restored = FullWaveformSettings.from_yaml(path)
-    assert restored.pulse_shape == "gaussian"
+    assert not hasattr(restored, "pulse_shape")
+    assert not hasattr(restored, "sampled_pulse")
+
+
+def test_device_rejects_invalid_shape_before_mutation():
+    device = scanner_from_name("riegl_vz_400").device
+    for shape in ("sampled", "triangle"):
+        with pytest.raises(ValueError):
+            device.pulse_shape = shape
+        assert device.pulse_shape == "gamma"
+
+
+@pytest.mark.parametrize("shallow", [False, True])
+def test_multichannel_xml_pulses_roundtrip(tmp_path, shallow):
+    scanner = Scanner.from_xml("data/scanners_als.xml", "riegl_vq-1560i")
+    first, second = scanner.channels
+    first.sampled_pulse = SampledPulse(offsets=[0, 1e-9], amplitudes=[1, 0])
+    first.pulse_shape = "sampled"
+    second.pulse_shape = "gaussian"
+    path = scanner.to_yaml(tmp_path / "scanner.yaml", shallow=shallow)
+    restored = Scanner.from_yaml(path)
+    for result in (copy.deepcopy(scanner), restored):
+        assert result.channels[0].pulse_shape == "sampled"
+        assert result.channels[0].sampled_pulse.amplitudes == (1, 0)
+        assert result.channels[1].pulse_shape == "gaussian"
+        result.channels[0].pulse_shape = "gamma"
+        assert scanner.channels[0].pulse_shape == "sampled"
 
 
 def test_multichannel_preparation_and_switching():
     scanner = Scanner.from_xml("data/scanners_als.xml", "riegl_vq-1560i")._cpp_object
     pulse = SampledPulse(offsets=[-2e-9, 1e-9, 4e-9], amplitudes=[0, 1, 0])
-    settings = FullWaveformSettings(
-        pulse_shape="sampled", sampled_pulse=pulse
-    )._to_cpp()
+    device = scanner.channels[0]
+    device.sampled_pulse = pulse._cpp_object
+    device.pulse_shape = "sampled"
+    settings = FullWaveformSettings()._to_cpp()
     scanner.set_fwf_settings(settings, 0)
     scanner.prepare_pulse(0)
     first = scanner.get_pulse_model(0)
@@ -113,36 +147,38 @@ def test_multichannel_preparation_and_switching():
     assert scanner.get_pulse_model(0).evaluate(0) == 1
     scanner.prepare_pulse(1)
     assert not isinstance(scanner.get_pulse_model(1), _helios.SampledPulse)
-    settings.pulse_shape = "gaussian"
+    device.pulse_shape = "gaussian"
     scanner.set_fwf_settings(settings, 0)
     scanner.prepare_pulse(0)
     assert scanner.get_pulse_model(0).evaluate(0) == pytest.approx(1)
     assert first.evaluate(0) == 1
-    settings.pulse_shape = "sampled"
+    device.pulse_shape = "sampled"
     scanner.set_fwf_settings(settings, 0)
     scanner.prepare_pulse(0)
     assert isinstance(scanner.get_pulse_model(0), _helios.SampledPulse)
 
 
-def test_sampled_survey_copy_and_yaml(tmp_path):
+@pytest.mark.parametrize("shallow", [False, True])
+def test_sampled_survey_copy_and_yaml(tmp_path, shallow):
     survey = Survey.from_xml("data/test/serialization_survey.xml")
-    survey.full_waveform_settings = FullWaveformSettings(
-        pulse_shape="sampled",
-        sampled_pulse=SampledPulse(offsets=[-2e-9, 0, 4e-9], amplitudes=[0, 1, 0]),
+    survey.scanner.device.sampled_pulse = SampledPulse(
+        offsets=[-2e-9, 0, 4e-9], amplitudes=[0, 1, 0]
     )
+    survey.scanner.device.pulse_shape = "sampled"
     copied = copy.deepcopy(survey)
-    path = copied.to_yaml(tmp_path / "survey.yaml", shallow=True)
+    path = copied.to_yaml(tmp_path / "survey.yaml", shallow=shallow)
     restored = Survey.from_yaml(path)
     for item in [survey, copied, restored]:
-        assert item.full_waveform_settings.sampled_pulse.amplitudes == (0, 1, 0)
-        assert item.full_waveform_settings._to_cpp().sampled_pulse.evaluate(0) == 1
+        assert item.scanner.device.pulse_shape == "sampled"
+        assert item.scanner.device.sampled_pulse.amplitudes == (0, 1, 0)
+        assert item.scanner.device._cpp_object.sampled_pulse.evaluate(0) == 1
 
 
 def test_sampled_shape_survives_survey_run(survey):
-    survey.full_waveform_settings = FullWaveformSettings(
-        pulse_shape="sampled",
-        sampled_pulse=SampledPulse(offsets=[-4e-9, 1e-9, 8e-9], amplitudes=[0, 1, 0]),
+    survey.scanner.device.sampled_pulse = SampledPulse(
+        offsets=[-4e-9, 1e-9, 8e-9], amplitudes=[0, 1, 0]
     )
+    survey.scanner.device.pulse_shape = "sampled"
     for item in [survey, copy.deepcopy(survey)]:
         points, _ = item.run(
             num_threads=1, kdt_num_threads=1, kdt_geom_num_threads=1, progressbar="none"

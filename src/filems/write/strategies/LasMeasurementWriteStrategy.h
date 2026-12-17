@@ -107,8 +107,7 @@ protected:
 
   void setClassification(int const classification)
   {
-    bool isValidClassification =
-      classification >= 0 && classification <= lp.classification_max();
+    bool isValidClassification = classification >= 0 && classification <= 255;
     if (!isValidClassification && !isWarnRaised) {
       isWarnRaised = true;
       std::stringstream ss;
@@ -121,7 +120,7 @@ protected:
     }
     U8 const value = isValidClassification ? U8(classification)
                                            : UNREPRESENTABLE_CLASSIFICATION;
-    lp.set_classification(value);
+    spec.lp.set_extended_classification(value);
   }
 };
 

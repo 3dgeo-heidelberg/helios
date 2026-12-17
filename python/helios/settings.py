@@ -303,8 +303,6 @@ class FullWaveformSettings(Model, cpp_class=_helios.FWFSettings):
     beam_sampling_factor: Annotated[float, Field(gt=0, allow_inf_nan=False)] = 1.5
     peak_window: Annotated[TimeInterval, Field(gt=0, allow_inf_nan=False)] = 1e-9
     max_recording_span: Annotated[TimeInterval, Field(ge=0, allow_inf_nan=False)] = 0.0
-    pulse_shape: Literal["gamma", "gaussian", "sampled"] = "gamma"
-    sampled_pulse: Optional[SampledPulse] = None
     evaluation_tail_tolerance: Annotated[
         float, Field(ge=0, lt=1, allow_inf_nan=False)
     ] = 1e-4
@@ -340,10 +338,6 @@ class FullWaveformSettings(Model, cpp_class=_helios.FWFSettings):
     def _pre_set(self, field, value):
         if self._during_init:
             return
-        shape = value if field == "pulse_shape" else self.pulse_shape
-        sampled = value if field == "sampled_pulse" else self.sampled_pulse
-        if shape == "sampled" and sampled is None:
-            raise ValueError("sampled pulse shape requires sampled_pulse")
         spacing = value if field == "sample_spacing" else self.sample_spacing
         window = value if field == "peak_window" else self.peak_window
         if window < 2 * spacing or window / spacing > 1e9:

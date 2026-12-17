@@ -3,6 +3,7 @@
 #include <assetloading/Asset.h>
 #include <maths/Directions.h>
 #include <maths/EnergyModel.h>
+#include <maths/PulseShape.h>
 #include <maths/Rotation.h>
 #include <maths/WaveMaths.h>
 #include <scanner/FWFSettings.h>
@@ -79,6 +80,8 @@ protected:
    * @brief Pulse length (seconds)
    */
   double pulseLength_s = 0;
+  std::string pulseShape = "gamma";
+  std::shared_ptr<SampledPulse> sampledPulse;
   /**
    * @brief Whole-beam peak optical power before footprint truncation (watts)
    */
@@ -378,6 +381,10 @@ public:
    * @see Scanner::initializeFullWaveform
    */
   void preparePulse();
+  std::string const& getPulseShape() const { return pulseShape; }
+  void setPulseShape(std::string const& shape);
+  std::shared_ptr<SampledPulse> getSampledPulse() const { return sampledPulse; }
+  void setSampledPulse(std::shared_ptr<SampledPulse> pulse);
   std::pair<double, double> evaluationBounds;
   PulseShape const& getPulseModel() const { return *pulseModel; }
   std::shared_ptr<const PulseShape> getPulseModelShared() const

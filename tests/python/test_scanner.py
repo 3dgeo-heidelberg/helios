@@ -683,6 +683,7 @@ def test_average_power_xml_rejected_with_migration_guidance(
 
 
 def test_waveform_xml_channel_settings_and_legacy_aliases(tmp_path):
+    import _helios
     from xml.etree import ElementTree
 
     tree, element, path = _amplitude_xml(tmp_path)
@@ -691,7 +692,6 @@ def test_waveform_xml_channel_settings_and_legacy_aliases(tmp_path):
         parent = ElementTree.SubElement(element, "FWFSettings")
     parent.attrib.update(
         {
-            "pulseShape": "gamma",
             "beamSamplingMethod": "cartesian",
             "sampleSpacing_ns": "0.2",
             "peakWindow_ns": "1",
@@ -699,12 +699,14 @@ def test_waveform_xml_channel_settings_and_legacy_aliases(tmp_path):
             "evaluationTailTolerance": "0.000001",
         },
     )
+    element.set("pulseShape", "gaussian")
     channel = element.find("channels/channel")
+    channel.set("pulseShape", "gamma")
+    channel.set("pulseLength_ns", "6")
     ElementTree.SubElement(
         channel,
         "FWFSettings",
         {
-            "pulseShape": "gaussian",
             "beamSamplingMethod": "polar",
             "binSize_ns": "0.25",
             "maxRecordingSpan_ns": "100",
@@ -716,27 +718,30 @@ def test_waveform_xml_channel_settings_and_legacy_aliases(tmp_path):
     second = scanner.get_fwf_settings(1)
     assert first.beam_sampling_method == "polar"
     assert second.beam_sampling_method == "cartesian"
-    assert first.pulse_shape == "gaussian"
+    assert scanner.channels[0].pulse_shape == "gamma"
     assert first.sample_spacing == pytest.approx(0.25e-9)
     assert first.peak_window == pytest.approx(1e-9)
     assert first.recording_tail_tolerance == 1e-5
     assert first.evaluation_tail_tolerance == 1e-6
-    assert second.pulse_shape == "gamma"
+    assert scanner.channels[1].pulse_shape == "gaussian"
     assert second.sample_spacing == pytest.approx(0.2e-9)
-    scanner.prepare_pulse(0)
-    scanner.prepare_pulse(1)
     saved_pulse = scanner.get_pulse_model(0)
+    assert isinstance(saved_pulse, _helios.GammaPulse)
+    assert saved_pulse.evaluate(0.5) == pytest.approx(
+        _helios.GammaPulse(6).evaluate(0.5)
+    )
+    assert isinstance(scanner.get_pulse_model(1), _helios.GaussianPulse)
     assert saved_pulse.evaluate(0) == 1
     assert saved_pulse.evaluate(-0.01) > 0
     assert scanner.get_pulse_model(1).evaluate(-0.01) > 0
-    first.pulse_shape = "gamma"
+    scanner.channels[0].pulse_shape = "gaussian"
     scanner.set_fwf_settings(first, 0)
     scanner.prepare_pulse(0)
     assert scanner.get_pulse_model(0).evaluate(-0.01) > 0
     assert saved_pulse.evaluate(-0.01) > 0
     with pytest.raises(IndexError):
         scanner.get_pulse_model(2)
-    for removed in ("gaussianMean_ns", "correctPeakOffset"):
+    for removed in ("gaussianMean_ns", "correctPeakOffset", "pulseShape"):
         parent.set(removed, "0")
         tree.write(path, encoding="utf-8", xml_declaration=True)
         from xmlschema.validators.exceptions import XMLSchemaValidationError
