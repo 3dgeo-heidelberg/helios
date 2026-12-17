@@ -80,6 +80,10 @@ protected:
    * @see filems::LasWriterSpec::ampAttrStart
    */
   I32 const& ampAttrStart;
+  /**
+   * @see filems::LasWriterSpec::hocAttrStart
+   */
+  I32 const& hocAttrStart;
 
   bool isWarnRaised = false;
 
@@ -101,7 +105,8 @@ public:
                               I32 const& ewAttrStart,
                               I32 const& fwiAttrStart,
                               I32 const& hoiAttrStart,
-                              I32 const& ampAttrStart)
+                              I32 const& ampAttrStart,
+                              I32 const& hocAttrStart)
     : lw(lw)
     , lp(lp)
     , scaleFactorInverse(scaleFactorInverse)
@@ -113,6 +118,7 @@ public:
     , fwiAttrStart(fwiAttrStart)
     , hoiAttrStart(hoiAttrStart)
     , ampAttrStart(ampAttrStart)
+    , hocAttrStart(hocAttrStart)
   {
   }
   virtual ~LasMeasurementWriteStrategy() = default;
@@ -180,14 +186,38 @@ protected:
   {
     bool isValidClassification =
       classification >= 0 && classification <= lp.classification_max();
-    if (!isValidClassification && !isWarnRaised) {
+
+    bool isWriteHitObjectClass = hocAttrStart >= 0;
+    bool isFitForHitObjectClass =
+      classification >= 0 && classification <= 65535;
+    if (isWriteHitObjectClass) {
+      if (isFitForHitObjectClass) {
+        lp.set_attribute(hocAttrStart, U16(classification));
+      } else {
+        lp.set_attribute(hocAttrStart, U16(UNREPRESENTABLE_CLASSIFICATION));
+      }
+    }
+
+    bool doesNotFit =
+      isWriteHitObjectClass ? !isFitForHitObjectClass : !isValidClassification;
+    if (doesNotFit && !isWarnRaised) {
       isWarnRaised = true;
       std::stringstream ss;
-      ss << "Classification " << classification
-         << " does not fit LAS classification field 0-255."
-         << " Such points are written with classification "
-         << int(UNREPRESENTABLE_CLASSIFICATION)
-         << ". XYZ and in-memory outputs keep the original value.";
+      if (isWriteHitObjectClass && !isFitForHitObjectClass) {
+        ss << "Classification " << classification
+           << " does not fit LAS hitObjectClass extra attribute field 0-65535."
+           << " Such points are written with hitObjectClass and classification "
+              "value of "
+           << int(UNREPRESENTABLE_CLASSIFICATION)
+           << ". XYZ and in-memory outputs keep the original value.";
+      } else {
+        ss << "Classification " << classification
+           << " does not fit LAS classification field 0-255."
+           << " Such points are written with classification "
+           << int(UNREPRESENTABLE_CLASSIFICATION)
+           << ". XYZ and in-memory outputs keep the original value."
+           << "Enable write_hit_object_class to keep values up to 65535 ";
+      }
       LOG_WARN(ss.str());
     }
     U8 const value = isValidClassification ? U8(classification)

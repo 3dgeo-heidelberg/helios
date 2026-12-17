@@ -80,8 +80,8 @@ public:
       lasScale,  // Scale factor
       shift,     // Offset
       0.0,       // Min intensity
-      1000000.0  // Delta intensity
-    );
+      1000000.0, // Delta intensity
+      isWriteHitObjectClass());
   }
 };
 
