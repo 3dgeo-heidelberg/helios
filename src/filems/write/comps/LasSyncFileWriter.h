@@ -60,9 +60,10 @@ public:
                              double const scaleFactor = 0.0001,
                              glm::dvec3 const offset = glm::dvec3(0, 0, 0),
                              LasIntensitySettings intensity = {},
+                             bool const writeHitObjectClass = false,
                              bool const createWriter = true)
     : SingleSyncFileWriter<WriteArgs...>(path)
-    , lws(path, scaleFactor, offset, intensity)
+    , lws(path, scaleFactor, offset, intensity, writeHitObjectClass)
     , finished(false)
   {
     // If construct must create the writer

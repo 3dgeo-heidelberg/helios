@@ -205,12 +205,14 @@ class OutputSettings(Model, UpdateableMixin):
     :param las_scale: The scale to use for writing LAS files. Only used if the output format is set to LAS or LAZ.
     :param las_intensity_min_dbm: Power mapped to intensity 0 in LAS, LAZ and LASPY.
     :param las_intensity_max_dbm: Power mapped to intensity 65535.
+    :param write_hit_object_class: Whether to additionally write the classification to a custom uint16 LAS extra bytes field "hitObjectClass" (0-65535). The standard LAS classification field (0-255) is written in any case. Only used if the output format is set to LAS, LAZ or LASPY.
     :type format: OutputFormat
     :type split_by_channel: bool
     :type output_dir: CreatedDirectory
     :type write_waveform: bool
     :type write_pulse: bool
     :type las_scale: Length
+    :type write_hit_object_class: bool
     """
 
     format: OutputFormat = OutputFormat.NPY
@@ -219,6 +221,7 @@ class OutputSettings(Model, UpdateableMixin):
     write_waveform: bool = False
     write_pulse: bool = False
     las_scale: Length = 0.0001
+    write_hit_object_class: bool = False
     las_intensity_min_dbm: Annotated[float, Field(allow_inf_nan=False)] = -120.0
     las_intensity_max_dbm: Annotated[float, Field(allow_inf_nan=False)] = 30.0
 

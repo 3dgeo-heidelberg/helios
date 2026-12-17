@@ -161,7 +161,6 @@ XmlAssetsLoader::XmlAssetsLoader(std::string& filePath,
     std::stringstream ss;
     ss << "Provided filepath was not found among the asset directories: "
        << filePath;
-    LOG_ERR(ss.str());
     throw HeliosException(ss.str());
   }
 
@@ -172,7 +171,6 @@ XmlAssetsLoader::XmlAssetsLoader(std::string& filePath,
 
   tinyxml2::XMLError result = doc.LoadFile(xmlFile.string().c_str());
   if (result != tinyxml2::XML_SUCCESS) {
-    LOG_ERR("ERROR: loading " + filePath + " failed.");
     throw HeliosException("ERROR: loading " + filePath + " failed.");
   }
 
@@ -187,7 +185,6 @@ XmlAssetsLoader::createAssetFromXml(std::string type,
                                     void* extraOutput)
 {
   if (assetNode == nullptr) {
-    LOG_ERR("ERROR: Asset definition XML node is null!");
     throw HeliosException("Asset definition XML node is null!");
   }
 
@@ -209,10 +206,12 @@ XmlAssetsLoader::createAssetFromXml(std::string type,
     result =
       std::dynamic_pointer_cast<Asset>(createFWFSettingsFromXml(assetNode));
   } else {
-    LOG_ERR("ERROR: Unknown asset type: " + type);
     throw HeliosException("Unknown asset type: " + type);
   }
 
+  if (result == nullptr) {
+    throw HeliosException("Failed to create asset of type: " + type);
+  }
   // Read "asset" properties:
   result->id =
     XmlUtils::getAttributeCast<std::string>(assetNode, "id", std::string(""));
@@ -235,7 +234,6 @@ XmlAssetsLoader::createProceduralAssetFromXml(std::string const& type,
     result = std::dynamic_pointer_cast<Asset>(
       procedurallyCreatePlatformFromXml(type, id));
   } else {
-    LOG_ERR("ERROR: Unknown procedurally created asset type: " + type);
     throw HeliosException("Unknown procedurally created asset type: " + type);
   }
   return result;
@@ -474,7 +472,6 @@ XmlAssetsLoader::procedurallyCreatePlatformFromXml(std::string const& type,
   if (id == "interpolated")
     return createInterpolatedMovingPlatform();
   else {
-    LOG_ERR("Unexpected procedurally creatable platform type: " + type);
     throw HeliosException("Unexpected procedurally creatable platform type: " +
                           type);
   }
@@ -507,8 +504,6 @@ XmlAssetsLoader::createInterpolatedMovingPlatform()
   double startTime = 0.0;
   bool syncGPSTime = false;
   if (leg == nullptr) {
-    LOG_ERR("XmlAssetsLoader::createInterpolatedMovingPlatform failed\n"
-            "There is no leg in the Survey XML document");
     throw HeliosException(
       "XmlAssetsLoader::createInterpolatedMovingPlatform failed\n"
       "There is no leg in the Survey XML document");
@@ -519,15 +514,11 @@ XmlAssetsLoader::createInterpolatedMovingPlatform()
     tinyxml2::XMLElement* ps = leg->FirstChildElement("platformSettings");
     // Validate platform settings
     if (ps == nullptr) {
-      LOG_ERR("XmlAssetsLoader::createInterpolatedMovingPlatform failed\n"
-              "There is no platformSettings in the leg");
       throw HeliosException(
         "XmlAssetsLoader::createInterpolatedMovingPlatform failed\n"
         "There is no platformSettings in the leg");
     }
     if (!XmlUtils::hasAttribute(ps, "trajectory")) {
-      LOG_ERR("XmlAssetsLoader::createInterpolatedMovingPlatform failed\n"
-              "The platformSettings element has no trajectory attribute");
       throw HeliosException(
         "XmlAssetsLoader::createInterpolatedMovingPlatform failed\n"
         "The platformSettings element has no trajectory attribute");
@@ -552,7 +543,6 @@ XmlAssetsLoader::createInterpolatedMovingPlatform()
              << "failed.\n"
              << "Unexpected interpolation domain: \"" << interpolationDomain
              << "\"";
-          LOG_ERR(ss.str());
           throw HeliosException(ss.str());
         }
         interpDom = interpolationDomain;
@@ -564,7 +554,6 @@ XmlAssetsLoader::createInterpolatedMovingPlatform()
            << "was first specified.\n"
            << "But then, interpolation domain \"" << interpolationDomain
            << "\" was given.";
-        LOG_ERR(ss.str());
         throw HeliosException(ss.str());
       }
       firstInterpDom = false;
@@ -578,10 +567,6 @@ XmlAssetsLoader::createInterpolatedMovingPlatform()
         XmlUtils::hasAttribute(ps, "yIndex") ||
         XmlUtils::hasAttribute(ps, "zIndex")) {
       if (indices.find(trajectoryPath) != indices.end()) {
-        LOG_ERR("XmlAssetsLoader::createInterpolatedMovingPlatform failed."
-                "\nIndices were specified more than once for the same "
-                "trajectory:\n\"" +
-                trajectoryPath + "\"");
         throw HeliosException(
           "XmlAssetsLoader::createInterpolatedMovingPlatform failed."
           "\nIndices were specified more than once for the same "
@@ -629,7 +614,6 @@ XmlAssetsLoader::createInterpolatedMovingPlatform()
         "Trajectory file \"" +
         trajectoryPath +
         "\" was not found in asset directories or as a direct path";
-      LOG_ERR(msg);
       throw HeliosException(msg);
     }
 
@@ -662,10 +646,6 @@ XmlAssetsLoader::createInterpolatedMovingPlatform()
                        names[i] == "yaw")
                 ; // Ignore roll pitch yaw in position mode
               else {
-                LOG_ERR("XmlAssetsLoader::createInterpolated"
-                        "MovingPlatform failed\n"
-                        "Unexpected column \"" +
-                        names[i] + "\"");
                 throw HeliosException("XmlAssetsLoader::createInterpolated"
                                       "MovingPlatform failed\n"
                                       "Unexpected column \"" +
@@ -690,10 +670,6 @@ XmlAssetsLoader::createInterpolatedMovingPlatform()
               else if (names[i] == "z")
                 inds[5] = i;
               else {
-                LOG_ERR("XmlAssetsLoader::createInterpolated"
-                        "MovingPlatform failed\n"
-                        "Unexpected column \"" +
-                        names[i] + "\"");
                 throw HeliosException("XmlAssetsLoader::createInterpolated"
                                       "MovingPlatform failed\n"
                                       "Unexpected column \"" +
@@ -748,10 +724,6 @@ XmlAssetsLoader::createInterpolatedMovingPlatform()
                        names[i] == "yaw")
                 ; // Ignore roll pitch yaw in position mode
               else {
-                LOG_ERR("XmlAssetsLoader::createInterpolated"
-                        "MovingPlatform failed\n"
-                        "Unexpected column \"" +
-                        names[i] + "\"");
                 throw HeliosException("XmlAssetsLoader::createInterpolated"
                                       "MovingPlatform failed\n"
                                       "Unexpected column \"" +
@@ -776,10 +748,6 @@ XmlAssetsLoader::createInterpolatedMovingPlatform()
               else if (names[i] == "z")
                 inds[5] = i;
               else {
-                LOG_ERR("XmlAssetsLoader::createInterpolated"
-                        "MovingPlatform failed\n"
-                        "Unexpected column \"" +
-                        names[i] + "\"");
                 throw HeliosException("XmlAssetsLoader::createInterpolated"
                                       "MovingPlatform failed\n"
                                       "Unexpected column \"" +
@@ -837,7 +805,6 @@ XmlAssetsLoader::createInterpolatedMovingPlatform()
     std::stringstream ss;
     ss << "XmlAssetsLoader::createInterpolatedMovingPlatform got an "
        << "unexpected rotation specification: \"" << rotspec << "\"";
-    LOG_ERR(ss.str());
     throw HeliosException(ss.str());
   }
 
@@ -1163,7 +1130,6 @@ XmlAssetsLoader::createBeamDeflectorFromXml(tinyxml2::XMLElement* scannerNode)
   if (beamDeflector == nullptr) {
     std::stringstream ss;
     ss << "ERROR: Unknown beam deflector type: '" << str_opticsType << "'";
-    LOG_ERR(ss.str());
     throw HeliosException(ss.str());
   }
 
@@ -1303,9 +1269,6 @@ XmlAssetsLoader::createScannerSettingsFromXml(
     // rotation speed is positive:
     if (hrStop_rad < settings->headRotateStart_rad &&
         settings->headRotatePerSec_rad > 0) {
-      LOG_ERR(std::string("XML Assets Loader: Error: ") +
-              "Head Rotation Stop angle must be larger than start angle " +
-              "if rotation speed is positive!");
       throw HeliosException(
         std::string("XML Assets Loader: Error: ") +
         "Head Rotation Stop angle must be larger than start " +
@@ -1316,9 +1279,6 @@ XmlAssetsLoader::createScannerSettingsFromXml(
     // rotation speed is negative:
     if (hrStop_rad > settings->headRotateStart_rad &&
         settings->headRotatePerSec_rad < 0) {
-      LOG_ERR(std::string("XML Assets Loader: Error: ") +
-              "Head Rotation Stop angle must be smaller than start angle if " +
-              "rotation speed is negative!");
       throw HeliosException(
         std::string("XML Assets Loader: Error: ") +
         "Head Rotation Stop angle must be smaller than start " +
@@ -1783,12 +1743,8 @@ XmlAssetsLoader::getAssetById(std::string type,
                               std::string id,
                               void* extraOutput)
 {
-  std::string errorMsg = "# DEF ERR MSG #";
   if (type.empty() || id.empty()) {
-    std::stringstream ss;
-    ss << "ERROR: Invalid asset type or id for " << type << ":" << id;
-    LOG_ERR(ss.str());
-    throw HeliosException(ss.str());
+    throw HeliosException("Invalid asset type or id for " + type + ":" + id);
   }
 
   XmlUtils::assertDocumentForAssetLoading(doc,
@@ -1815,23 +1771,20 @@ XmlAssetsLoader::getAssetById(std::string type,
     }
 
     std::stringstream ss;
-    ss << "ERROR: " << type
-       << " asset definition not found: " << this->xmlDocFilePath
+    ss << type << " asset definition not found: " << this->xmlDocFilePath
        << FileUtils::pathSeparator << this->xmlDocFilename << "#" << id
        << "\nExecution aborted!";
-    errorMsg = ss.str();
-    LOG_ERR(errorMsg);
-    throw HeliosException(errorMsg);
-
+    throw HeliosException(ss.str());
+  } catch (const HeliosException&) {
+    throw;
   } catch (const std::exception& e) {
     std::stringstream ss;
-    ss << "ERROR: Failed to read " << type
+    ss << "Failed to read " << type
        << " asset definition: " << this->xmlDocFilePath
        << FileUtils::pathSeparator << this->xmlDocFilename << "#" << id
        << "\nEXCEPTION: " << e.what() << "\nExecution aborted!";
-    errorMsg = ss.str();
-    LOG_ERR(errorMsg);
-    throw HeliosException(errorMsg);
+
+    throw HeliosException(ss.str());
   }
 }
 
@@ -1843,21 +1796,21 @@ XmlAssetsLoader::getAssetByLocation(std::string type,
   std::vector<std::string> vec;
   boost::split(vec, location, boost::is_any_of("#"));
   XmlAssetsLoader* loader = this;
+  std::unique_ptr<XmlAssetsLoader> externalLoader;
   std::string id = vec[0].erase(vec[0].find_last_not_of("#") + 1);
-  bool freeLoader = false;
 
   // External document location provided:
   if (vec.size() == 2) {
-    loader = new XmlAssetsLoader(id, assetsDir);
-    loader->sceneLoader = sceneLoader;
+    externalLoader = std::make_unique<XmlAssetsLoader>(id, assetsDir);
+
+    externalLoader->sceneLoader = sceneLoader;
+
+    loader = externalLoader.get();
+
     id = vec[1].erase(vec[1].find_last_not_of('#') + 1);
-    freeLoader = true;
   }
 
-  std::shared_ptr<Asset> asset = loader->getAssetById(type, id, extraOutput);
-  if (freeLoader)
-    delete loader;
-  return asset;
+  return loader->getAssetById(type, id, extraOutput);
 }
 
 // ***  UTIL METHODS  *** //

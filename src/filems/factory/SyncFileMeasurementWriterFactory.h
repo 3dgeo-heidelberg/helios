@@ -77,7 +77,8 @@ public:
              bool const compress = false,
              double const scaleFactor = 0.0001,
              glm::dvec3 const offset = glm::dvec3(0, 0, 0),
-             LasIntensitySettings intensity = {})
+             LasIntensitySettings intensity = {},
+             bool const writeHitObjectClass = false)
   {
     switch (type) {
       case las10Type:
@@ -86,14 +87,16 @@ public:
           compress,    // Zip flag
           scaleFactor, // Scale factor
           offset,      // Offset
-          intensity);
+          intensity,
+          writeHitObjectClass);
       case las14Type:
         return std::make_shared<Las14SyncFileMeasurementWriter>(
           path,        // Output path
           compress,    // Zip flag
           scaleFactor, // Scale factor
           offset,      // Offset
-          intensity);
+          intensity,
+          writeHitObjectClass);
       case simpleType:
         return std::make_shared<SimpleSyncFileMeasurementWriter>(path);
     }
@@ -121,7 +124,8 @@ public:
                       bool const compress = false,
                       double const scaleFactor = 0.0001,
                       glm::dvec3 const offset = glm::dvec3(0, 0, 0),
-                      LasIntensitySettings intensity = {})
+                      LasIntensitySettings intensity = {},
+                      bool const writeHitObjectClass = false)
   {
     switch (type) {
       case las10Type:
@@ -130,14 +134,16 @@ public:
           compress,    // Zip flag
           scaleFactor, // Scale factor
           offset,      // Offset
-          intensity);
+          intensity,
+          writeHitObjectClass);
       case las14Type:
         return std::make_shared<Las14VectorialSyncFileMeasurementWriter>(
           path,        // Output path
           compress,    // Zip flag
           scaleFactor, // Scale factor
           offset,      // Offset
-          intensity);
+          intensity,
+          writeHitObjectClass);
       case simpleType:
         return std::make_shared<SimpleVectorialSyncFileMeasurementWriter>(path);
     }
@@ -165,7 +171,8 @@ public:
                            bool const compress,
                            std::vector<double> const& scaleFactor,
                            std::vector<glm::dvec3> const& offset,
-                           LasIntensitySettings intensity)
+                           LasIntensitySettings intensity,
+                           bool const writeHitObjectClass = false)
   {
     switch (type) {
       case las10Type:
@@ -174,14 +181,16 @@ public:
           compress,    // Zip flag
           scaleFactor, // Scale factor
           offset,      // Offset
-          intensity);
+          intensity,
+          writeHitObjectClass);
       case las14Type:
         return std::make_shared<Las14MultiVectorialSyncFileMeasurementWriter>(
           path,        // Output path
           compress,    // Zip flag
           scaleFactor, // Scale factor
           offset,      // Offset
-          intensity);
+          intensity,
+          writeHitObjectClass);
       case simpleType:
         return std::make_shared<SimpleMultiVectorialSyncFileMeasurementWriter>(
           path);

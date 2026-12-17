@@ -108,14 +108,34 @@ protected:
   void setClassification(int const classification)
   {
     bool isValidClassification = classification >= 0 && classification <= 255;
-    if (!isValidClassification && !isWarnRaised) {
+    bool const isFitForHitObjectClass =
+      classification >= 0 && classification <= 65535;
+    if (spec.writeHitObjectClass) {
+      U16 const value = isFitForHitObjectClass ? U16(classification)
+                                               : UNREPRESENTABLE_CLASSIFICATION;
+      spec.lp.set_attribute(spec.hocAttrStart, value);
+    }
+
+    bool const represented =
+      spec.writeHitObjectClass ? isFitForHitObjectClass : isValidClassification;
+    if (!represented && !isWarnRaised) {
       isWarnRaised = true;
       std::stringstream ss;
-      ss << "Classification " << classification
-         << " does not fit LAS classification field 0-255."
-         << " Such points are written with classification "
-         << int(UNREPRESENTABLE_CLASSIFICATION)
-         << ". XYZ and in-memory outputs keep the original value.";
+      if (spec.writeHitObjectClass) {
+        ss << "Classification " << classification
+           << " does not fit LAS hitObjectClass extra attribute field 0-65535."
+           << " Such points are written with hitObjectClass and classification "
+              "value of "
+           << int(UNREPRESENTABLE_CLASSIFICATION)
+           << ". XYZ and in-memory outputs keep the original value.";
+      } else {
+        ss << "Classification " << classification
+           << " does not fit LAS classification field 0-255."
+           << " Such points are written with classification "
+           << int(UNREPRESENTABLE_CLASSIFICATION)
+           << ". XYZ and in-memory outputs keep the original value. "
+           << "Enable write_hit_object_class to keep values up to 65535.";
+      }
       LOG_WARN(ss.str());
     }
     U8 const value = isValidClassification ? U8(classification)

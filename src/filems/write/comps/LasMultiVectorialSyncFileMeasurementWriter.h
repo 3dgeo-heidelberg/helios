@@ -48,6 +48,7 @@ public:
     std::vector<double> const& scaleFactor,
     std::vector<glm::dvec3> const& offset,
     LasIntensitySettings intensity,
+    bool const writeHitObjectClass = false,
     bool const createWriter = true)
     : MultiLasSyncFileWriter<std::vector<Measurement> const&,
                              glm::dvec3 const&>(path,
@@ -55,6 +56,7 @@ public:
                                                 scaleFactor,
                                                 offset,
                                                 intensity,
+                                                writeHitObjectClass,
                                                 createWriter)
   {
     if (createWriter) {

@@ -26,19 +26,20 @@ public:
   /**
    * @brief Constructor for the LAS-1.4 synchronous file measurement writer
    */
-  explicit Las14SyncFileMeasurementWriter(const std::string& path,
-                                          bool compress = false,
-                                          double scaleFactor = 0.0001,
-                                          glm::dvec3 offset = glm::dvec3(0,
-                                                                         0,
-                                                                         0),
-                                          LasIntensitySettings intensity = {})
+  explicit Las14SyncFileMeasurementWriter(
+    const std::string& path,
+    bool compress = false,
+    double scaleFactor = 0.0001,
+    glm::dvec3 offset = glm::dvec3(0, 0, 0),
+    LasIntensitySettings intensity = {},
+    bool const writeHitObjectClass = false)
     : LasSyncFileMeasurementWriter(
         path,
         compress,
         scaleFactor,
         offset,
         intensity,
+        writeHitObjectClass,
         false // Prevent parent from creating LAS writer
       )
   {

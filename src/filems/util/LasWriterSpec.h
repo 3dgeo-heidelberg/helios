@@ -97,6 +97,9 @@ public:
    * @brief Helios amplitude attribute start (LAS extra bytes format)
    */
   I32 ampAttrStart = -1;
+  bool writeHitObjectClass = false;
+  I32 hocAttrIdx = -1;
+  I32 hocAttrStart = -1;
 
   // ***  CONSTRUCTION / DESTRUCTION  *** //
   // ************************************ //
@@ -114,10 +117,12 @@ public:
   explicit LasWriterSpec(const std::string& path,
                          double const scaleFactor = 0.0001,
                          glm::dvec3 const offset = glm::dvec3(0, 0, 0),
-                         LasIntensitySettings intensity = {})
+                         LasIntensitySettings intensity = {},
+                         bool const writeHitObjectClass = false)
     : scaleFactor(scaleFactor)
     , offset(offset)
     , intensity(intensity)
+    , writeHitObjectClass(writeHitObjectClass)
   {
   }
   /**
@@ -139,6 +144,9 @@ public:
     fwiAttrStart = lws.fwiAttrStart;
     hoiAttrStart = lws.hoiAttrStart;
     ampAttrStart = lws.ampAttrStart;
+    writeHitObjectClass = lws.writeHitObjectClass;
+    hocAttrIdx = lws.hocAttrIdx;
+    hocAttrStart = lws.hocAttrStart;
   }
   virtual ~LasWriterSpec() = default;
 
@@ -221,6 +229,13 @@ public:
     fwiAttrIdx = lwHeader.add_attribute(fwiAttr);
     hoiAttrIdx = lwHeader.add_attribute(hoiAttr);
     ampAttrIdx = lwHeader.add_attribute(ampAttr);
+    if (writeHitObjectClass) {
+      LASattribute hocAttr(
+        LAS_ATTRIBUTE_U16, "hitObjectClass", "Helios++ hit object class");
+      hocAttrIdx = lwHeader.add_attribute(hocAttr);
+      if (hocAttrIdx < 0)
+        throw std::runtime_error("Cannot add LAS hitObjectClass attribute");
+    }
     if (ampAttrIdx < 0 || ewAttrIdx < 0 || fwiAttrIdx < 0 || hoiAttrIdx < 0)
       throw std::runtime_error("Cannot add LAS extra attributes");
 
@@ -230,6 +245,9 @@ public:
     fwiAttrStart = lwHeader.get_attribute_start(fwiAttrIdx);
     hoiAttrStart = lwHeader.get_attribute_start(hoiAttrIdx);
     ampAttrStart = lwHeader.get_attribute_start(ampAttrIdx);
+
+    if (writeHitObjectClass)
+      hocAttrStart = lwHeader.get_attribute_start(hocAttrIdx);
 
     auto const json = intensity.metadata();
     auto data = std::make_unique<U8[]>(json.size());
@@ -284,6 +302,8 @@ public:
   void finish()
   {
     // Removing an attribute shifts the remaining indices.
+    if (hocAttrIdx >= 0)
+      lwHeader.remove_attribute(hocAttrIdx);
     lwHeader.remove_attribute(ampAttrIdx);
     lwHeader.remove_attribute(hoiAttrIdx);
     lwHeader.remove_attribute(fwiAttrIdx);

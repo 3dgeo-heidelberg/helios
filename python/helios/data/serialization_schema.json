@@ -1269,7 +1269,8 @@
         "write_pulse": {},
         "las_scale": {},
         "las_intensity_min_dbm": { "type": "number" },
-        "las_intensity_max_dbm": { "type": "number" }
+        "las_intensity_max_dbm": { "type": "number" },
+        "write_hit_object_class": { "type": "boolean" }
       }
     },
     "fields_helios_survey_Survey": {

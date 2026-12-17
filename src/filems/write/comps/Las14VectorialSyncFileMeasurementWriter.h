@@ -53,6 +53,7 @@ public:
     double const scaleFactor = 0.0001,
     glm::dvec3 const offset = glm::dvec3(0, 0, 0),
     LasIntensitySettings intensity = {},
+    bool const writeHitObjectClass = false,
     bool const createWriter = true)
     : LasSyncFileWriter<std::vector<Measurement> const&, glm::dvec3 const&>(
         path,
@@ -60,6 +61,7 @@ public:
         scaleFactor,
         offset,
         intensity,
+        writeHitObjectClass,
         false)
   {
     // If construct requires creating the wi

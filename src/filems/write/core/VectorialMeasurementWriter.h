@@ -78,7 +78,8 @@ public:
       zipOutput, // Zip flag
       lasScale,  // Scale factor
       shift,     // Offset
-      intensity);
+      intensity,
+      isWriteHitObjectClass());
   }
 };
 

@@ -36,13 +36,16 @@ public:
                                                                              0,
                                                                              0),
                                         LasIntensitySettings intensity = {},
+                                        bool const writeHitObjectClass = false,
                                         bool const createWriter = true)
-    : LasSyncFileWriter<Measurement const&, glm::dvec3 const&>(path,
-                                                               compress,
-                                                               scaleFactor,
-                                                               offset,
-                                                               intensity,
-                                                               createWriter)
+    : LasSyncFileWriter<Measurement const&, glm::dvec3 const&>(
+        path,
+        compress,
+        scaleFactor,
+        offset,
+        intensity,
+        writeHitObjectClass,
+        createWriter)
   {
     if (createWriter)
       this->writeStrategy =

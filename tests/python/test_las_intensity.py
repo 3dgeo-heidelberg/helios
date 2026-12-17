@@ -35,16 +35,21 @@ def test_invalid_intensity_bounds(bounds):
 
 
 def test_las_intensity_settings_roundtrip(tmp_path):
-    settings = OutputSettings(las_intensity_min_dbm=-80, las_intensity_max_dbm=-20)
+    settings = OutputSettings(
+        las_intensity_min_dbm=-80,
+        las_intensity_max_dbm=-20,
+        write_hit_object_class=True,
+    )
     path = settings.to_yaml(tmp_path / "output.yaml", shallow=False)
     restored = OutputSettings.from_yaml(path)
     assert restored.las_intensity_min_dbm == -80
     assert restored.las_intensity_max_dbm == -20
+    assert restored.write_hit_object_class is True
 
 
-def check_encoding(las, low, high):
+def check_encoding(las, low, high, *, hit_object_class=False):
     assert "heliosAmplitude_dBm" not in las.point_format.dimension_names
-    assert las.point_format.size == 54
+    assert las.point_format.size == (56 if hit_object_class else 54)
     (vlr,) = [v for v in las.vlrs if v.user_id == "HELIOS++" and v.record_id == 1]
     assert json.loads(vlr.record_data) == {
         "version": 1,
@@ -86,11 +91,15 @@ def test_weak_las_returns(survey, tmp_path, fmt):
 
 
 @pytest.mark.parametrize("split", [False, True])
-def test_multichannel_intensity(light_als_multiscanner_survey, tmp_path, split):
+@pytest.mark.parametrize("hit_object_class", [False, True])
+def test_multichannel_intensity(
+    light_als_multiscanner_survey, tmp_path, split, hit_object_class
+):
     path = light_als_multiscanner_survey.run(
         format=OutputFormat.LAS,
         output_dir=tmp_path,
         split_by_channel=split,
+        write_hit_object_class=hit_object_class,
         las_intensity_min_dbm=-75,
         las_intensity_max_dbm=-20,
     )
@@ -98,7 +107,10 @@ def test_multichannel_intensity(light_als_multiscanner_survey, tmp_path, split):
     assert files
     assert any("_dev" in f.name for f in files) == split
     for file in files:
-        check_encoding(laspy.read(file), -75, -20)
+        las = laspy.read(file)
+        check_encoding(las, -75, -20, hit_object_class=hit_object_class)
+        if hit_object_class:
+            np.testing.assert_array_equal(las.hitObjectClass, las.classification)
 
 
 def test_laspy_clipping_preserves_physical_values(survey, tmp_path):

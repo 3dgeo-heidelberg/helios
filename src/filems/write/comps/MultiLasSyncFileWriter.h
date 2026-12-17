@@ -53,6 +53,7 @@ public:
                                   std::vector<double> const& scaleFactor,
                                   std::vector<glm::dvec3> const& offset,
                                   LasIntensitySettings intensity,
+                                  bool const writeHitObjectClass = false,
                                   bool const createWriters = true)
     : MultiSyncFileWriter<WriteArgs...>(path)
     , finished(false)
@@ -61,7 +62,8 @@ public:
     size_t nWriters = path.size();
     lws.reserve(nWriters);
     for (size_t i = 0; i < nWriters; ++i) {
-      lws.emplace_back(path[i], scaleFactor[i], offset[i], intensity);
+      lws.emplace_back(
+        path[i], scaleFactor[i], offset[i], intensity, writeHitObjectClass);
     }
     // If construct must create the writers
     if (createWriters) {
