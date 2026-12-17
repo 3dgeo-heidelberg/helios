@@ -254,7 +254,7 @@ The physical polar angle is :math:`\theta=\arctan\sqrt{u^2+v^2}` and varies arou
 
 Equal divergences recover a circular Gaussian.
 
-Subray metadata is available through ``ray.cell`` in Python. Polar samples have a ``PolarCell`` with ``rho``, ``inner_rho``, and ``outer_rho`` in normalized Gaussian coordinates. Migrate previous accesses such as ``ray.inner_rho`` to ``ray.cell.inner_rho``. The old top-level metadata attributes have been removed. ``ray.angle_rad`` remains the physical polar angle for either method.
+Subray metadata is available through ``ray.cell`` in Python. Polar samples have a ``PolarCell`` with ``rho``, ``inner_rho``, and ``outer_rho`` in normalized Gaussian coordinates. Migrate previous accesses such as ``ray.inner_rho`` to ``ray.cell.inner_rho``. ``ray.angle_rad`` remains the physical polar angle for either method.
 
 Cartesian sampling
 ~~~~~~~~~~~~~~~~~~
@@ -723,10 +723,6 @@ Material scattering uses ``ks`` (finite, between 0 and 1; default 0) and ``specu
 See :ref:`mtl-scattering` for material examples and precedence.
 The direction-independent flag accepts true/false (case-insensitive) or
 1/0. ``Ns`` supplies the specular exponent.
-
-Python ``ambient_components``, ``diffuse_components``, and ``specular_components`` have been removed, together with XML ``randomMaterials``/``randomRange``. Spectral-library loading preserves the resolved scattering weight.
-
-Python document format is now 2.0. Old documents and binary scene files must be regenerated from source assets. Old binary layouts are rejected before decoding.
 
 Modified Phong migration
 ------------------------
