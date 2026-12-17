@@ -25,11 +25,11 @@ jobs:
       coverage: ${{ steps.filter.outputs.coverage }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
 
       - name: Filter changes
         if: github.event_name != 'workflow_dispatch'
-        uses: dorny/paths-filter@v4
+        uses: dorny/paths-filter@v4.0.3
         id: filter
         with:
           # Pushes compare against the previous commit on the same branch.

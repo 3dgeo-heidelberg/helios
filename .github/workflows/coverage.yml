@@ -18,12 +18,12 @@ jobs:
       CONDA_INSTALL_DIR: ${{ github.workspace }}/miniconda
     
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
 
       - name: Setup Miniconda
-        uses: conda-incubator/setup-miniconda@v4
+        uses: conda-incubator/setup-miniconda@v4.1.0
         with:
           installation-dir: ${{ env.CONDA_INSTALL_DIR }}
           auto-update-conda: true
@@ -36,7 +36,7 @@ jobs:
 
       - name: Restore conda environment cache
         id: conda-cache
-        uses: actions/cache@v6
+        uses: actions/cache@v6.1.0
         with:
           path: ${{ env.CONDA_INSTALL_DIR }}/envs/helios-dev
           key: conda-env-v4-${{ runner.os }}-py3.10-${{ hashFiles('environment-dev.yml') }}
@@ -84,7 +84,7 @@ jobs:
           lcov --directory build --capture --output-file coverage.info --ignore-errors mismatch,inconsistent
       
       - name: Upload coverage to CodeCov
-        uses: codecov/codecov-action@v7
+        uses: codecov/codecov-action@v7.1.1
         with:
           fail_ci_if_error: true
           files: ./coverage.info,./coverage.xml
