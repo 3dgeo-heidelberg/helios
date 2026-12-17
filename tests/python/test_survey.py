@@ -18,6 +18,7 @@ from helios import HeliosException
 import copy
 import gc
 import laspy
+import logging
 import numpy as np
 from numpy.lib.recfunctions import unstructured_to_structured
 import pytest
@@ -454,6 +455,41 @@ def test_survey_run_laspy_output(survey):
     assert len(las.points) == 352
     assert all(las.return_number == np.ones_like(las.return_number))
     assert traj.shape == (101,)
+
+
+@pytest.mark.parametrize("output_format", [OutputFormat.LAS, OutputFormat.LASPY])
+@pytest.mark.parametrize(
+    "classification, las_classification",
+    [
+        (40, 40),
+        (300, 1),
+        (255, 255),
+        (-1, 1),
+    ],
+)
+def test_survey_run_las_classification_range(
+    survey, tmp_path, caplog, output_format, classification, las_classification
+):
+    caplog.set_level(logging.WARNING)
+    survey.scene.scene_parts[0].materials["Material"].classification = classification
+
+    if output_format == OutputFormat.LASPY:
+        las, _ = survey.run(format=output_format)
+    else:
+        path = survey.run(output_dir=tmp_path, format=output_format)
+        las = laspy.read(next(path.rglob("*.las")))
+
+    assert np.all(las.classification == las_classification)
+    warnings = [r for r in caplog.records if "does not fit" in r.getMessage()]
+    fits = las_classification == classification
+    assert (len(warnings) == 0) if fits else (len(warnings) > 0)
+
+
+def test_survey_run_npy_keeps_full_classification(survey):
+    survey.scene.scene_parts[0].materials["Material"].classification = 300
+
+    points, _ = survey.run(format=OutputFormat.NPY)
+    assert np.all(points["classification"] == 300)
 
 
 def test_set_gpstime(survey):
