@@ -107,7 +107,9 @@ protected:
 
   void setClassification(int const classification)
   {
-    bool isValidClassification = classification >= 0 && classification <= 255;
+    int const maxClassification = spec.lp.classification_max();
+    bool const isValidClassification =
+      classification >= 0 && classification <= maxClassification;
     bool const isFitForHitObjectClass =
       classification >= 0 && classification <= 65535;
     if (spec.writeHitObjectClass) {
@@ -130,8 +132,8 @@ protected:
            << ". XYZ and in-memory outputs keep the original value.";
       } else {
         ss << "Classification " << classification
-           << " does not fit LAS classification field 0-255."
-           << " Such points are written with classification "
+           << " does not fit LAS classification field 0-" << maxClassification
+           << ". Such points are written with classification "
            << int(UNREPRESENTABLE_CLASSIFICATION)
            << ". XYZ and in-memory outputs keep the original value. "
            << "Enable write_hit_object_class to keep values up to 65535.";
@@ -140,7 +142,7 @@ protected:
     }
     U8 const value = isValidClassification ? U8(classification)
                                            : UNREPRESENTABLE_CLASSIFICATION;
-    spec.lp.set_extended_classification(value);
+    spec.lp.set_classification(value);
   }
 };
 
