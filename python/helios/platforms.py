@@ -329,7 +329,7 @@ def sr22() -> Platform:
     return LinearPathPlatform(
         scanner_mount_position=np.array((0, 0, 0.7)) * units.m,
         scanner_mount_attitude=Rotation.from_axis_angles(
-            rotations=(("x", -np.pi / 2 * units.rad), ("z", np.pi / 2 * units.rad))
+            rotations=(("x", -90 * units.deg), ("z", 90 * units.deg))
         ),
     )
 
@@ -350,7 +350,7 @@ def tractor() -> Platform:
         drag=0.005,
         scanner_mount_position=np.array((0, 1, 4)) * units.m,
         scanner_mount_attitude=Rotation.from_axis_angles(
-            rotations=(("z", np.pi / 2 * units.rad), ("y", -np.pi / 6 * units.rad)),
+            rotations=(("z", 90 * units.deg), ("y", -30 * units.deg)),
             frame="local",
         ),
     )
@@ -372,7 +372,7 @@ def vehicle_linearpath() -> Platform:
     return LinearPathPlatform(
         scanner_mount_position=np.array((0, 0, 2.4)) * units.m,
         scanner_mount_attitude=Rotation.from_axis_angles(
-            rotations=(("z", np.pi / 2 * units.rad),), frame="local"
+            rotations=(("z", 90 * units.deg),), frame="local"
         ),
     )
 
@@ -402,7 +402,7 @@ def vmq_1ha_car() -> Platform:
     return LinearPathPlatform(
         scanner_mount_position=np.array((0, -1.15, 2.2)) * units.m,
         scanner_mount_attitude=Rotation.from_axis_angles(
-            rotations=(("x", np.pi / 4 * units.rad), ("z", 0 * units.rad))
+            rotations=(("x", 45 * units.deg), ("z", 0 * units.deg))
         ),
     )
 

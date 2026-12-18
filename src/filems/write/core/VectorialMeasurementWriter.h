@@ -70,8 +70,7 @@ public:
              bool const zipOutput,
              double const lasScale,
              glm::dvec3 shift,
-             double const minIntensity,
-             double const deltaIntensity) const override
+             LasIntensitySettings intensity) const override
   {
     return SyncFileMeasurementWriterFactory::makeVectorialWriter(
       type,      // Writer type
@@ -79,8 +78,7 @@ public:
       zipOutput, // Zip flag
       lasScale,  // Scale factor
       shift,     // Offset
-      0.0,       // Min intensity
-      1000000.0, // Delta intensity
+      intensity,
       isWriteHitObjectClass());
   }
 };

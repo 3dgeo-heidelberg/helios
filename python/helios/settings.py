@@ -4,13 +4,14 @@ from helios.validation import (
     Model,
     ThreadCount,
     TimeInterval,
+    TimeOffset,
     UpdateableMixin,
     units,
 )
 
 from enum import IntEnum
-from pydantic import PositiveInt, BaseModel
-from typing import Optional
+from pydantic import PositiveInt, BaseModel, Field, TypeAdapter
+from typing import Annotated, Optional, Literal
 import logging
 from helios.logger import (
     TRACE_LEVEL_NUM,
@@ -21,6 +22,7 @@ from helios.logger import (
 from datetime import datetime
 import os
 from pathlib import Path
+import warnings
 
 import _helios
 import sys
@@ -201,6 +203,8 @@ class OutputSettings(Model, UpdateableMixin):
     :param write_waveform: Whether to write the waveform data for the points.
     :param write_pulse: Whether to write the pulse data for the points.
     :param las_scale: The scale to use for writing LAS files. Only used if the output format is set to LAS or LAZ.
+    :param las_intensity_min_dbm: Power mapped to intensity 0 in LAS, LAZ and LASPY.
+    :param las_intensity_max_dbm: Power mapped to intensity 65535.
     :param write_hit_object_class: Whether to additionally write the classification to a custom uint16 LAS extra bytes field "hitObjectClass" (0-65535). The standard LAS classification field (0-255) is written in any case. Only used if the output format is set to LAS, LAZ or LASPY.
     :type format: OutputFormat
     :type split_by_channel: bool
@@ -218,38 +222,136 @@ class OutputSettings(Model, UpdateableMixin):
     write_pulse: bool = False
     las_scale: Length = 0.0001
     write_hit_object_class: bool = False
+    las_intensity_min_dbm: Annotated[float, Field(allow_inf_nan=False)] = -120.0
+    las_intensity_max_dbm: Annotated[float, Field(allow_inf_nan=False)] = 30.0
+
+    def _post_set(self, field):
+        if self._during_init and field == "las_intensity_max_dbm":
+            self._las_intensity_settings()
+
+    def _las_intensity_settings(self):
+        # Validate the pair after both bounds (including run overrides) are set.
+        return _helios.LasIntensitySettings(
+            self.las_intensity_min_dbm, self.las_intensity_max_dbm
+        )
+
+
+class SampledPulse(Model):
+    """Immutable sampled optical pulse. Offsets and peak_offset are in seconds.
+
+    Amplitudes are normalized to unit peak; evaluation is linear between samples
+    and zero outside their centered interval. Supply peak_offset for tied maxima.
+    Original coordinates are preserved; runtime evaluation subtracts the selected
+    peak coordinate so that the peak lies at zero.
+    """
+
+    offsets: tuple[TimeOffset, ...]
+    amplitudes: tuple[Annotated[float, Field(ge=0, allow_inf_nan=False)], ...]
+    peak_offset: Optional[TimeOffset] = None
+
+    def _pre_set(self, field, value):
+        if not self._during_init:
+            raise AttributeError(
+                "SampledPulse is immutable; replace the pulse definition"
+            )
+
+    def _post_set(self, field):
+        if field == "peak_offset":
+            self._cpp_object = _helios.SampledPulse(
+                [t * 1e9 for t in self.offsets],
+                self.amplitudes,
+                None if self.peak_offset is None else self.peak_offset * 1e9,
+            )
+            # Store the normalized definition for persistence and inspection.
+            self._amplitudes = tuple(self._cpp_object.amplitudes)
+
+    @classmethod
+    def _from_cpp(cls, value):
+        return cls(
+            offsets=[t * 1e-9 for t in value.offsets_ns],
+            amplitudes=value.amplitudes,
+            peak_offset=(
+                None if value.peak_offset_ns is None else value.peak_offset_ns * 1e-9
+            ),
+        )
+
+    def __deepcopy__(self, memo):
+        # Both the definition and the runtime model are immutable.
+        memo[id(self)] = self
+        return self
+
+
+# Keep the public definition immutable and in seconds. The runtime base class's
+# evaluation uses peak-relative metres; definition arrays are copies.
+SampledPulse.amplitudes = SampledPulse.amplitudes.getter(lambda self: self._amplitudes)
+SampledPulse.peak_offset = SampledPulse.peak_offset.getter(
+    lambda self: self._peak_offset
+)
 
 
 class FullWaveformSettings(Model, cpp_class=_helios.FWFSettings):
-    """Class representing the settings for full waveform processing.
+    """Time-based waveform settings (numeric durations are seconds).
 
-    :param bin_size: The bin size in seconds. Default is 0.25 ns.
-    :param beam_sample_quality: The beam sample quality to use for full waveform processing. Default is 3.
-    :param window_size: The window size in seconds. ``None`` defers its value to the owning scanning device.
-    :param max_fullwave_range: The maximum range in seconds. Default is 0.0 ns (no maximum range).
-    :param aperture_diameter: The receiver aperture diameter in metres.
-    :type bin_size: TimeInterval
-    :type beam_sample_quality: PositiveInt
-    :type window_size: Optional[TimeInterval]
-    :type max_fullwave_range: TimeInterval
-    :type aperture_diameter: Length
+    Reconstruction uses a fixed range grid internally.
+
+    Pulse FWHM remains a scanner specification in seconds. All runtime pulses peak at
+    zero and retain their negative-offset portions.
+    The recording tolerance determines only the recording bounds, never a
+    cutoff for individual returns. Waveform and reported ranges share the same peak reference. Legacy time settings are accepted at construction.
     """
 
-    bin_size: TimeInterval = 0.25 * units.ns
+    sample_spacing: Annotated[TimeInterval, Field(gt=0, allow_inf_nan=False)] = 0.25e-9
+    beam_sampling_method: Literal["polar", "cartesian"] = "polar"
     beam_sample_quality: PositiveInt = 3
-    window_size: Optional[TimeInterval] = None
-    max_fullwave_range: TimeInterval = 0.0 * units.ns
-    aperture_diameter: Length = 0.15
+    beam_sampling_factor: Annotated[float, Field(gt=0, allow_inf_nan=False)] = 1.5
+    peak_window: Annotated[TimeInterval, Field(gt=0, allow_inf_nan=False)] = 1e-9
+    max_recording_span: Annotated[TimeInterval, Field(ge=0, allow_inf_nan=False)] = 0.0
+    evaluation_tail_tolerance: Annotated[
+        float, Field(ge=0, lt=1, allow_inf_nan=False)
+    ] = 1e-4
+    recording_tail_tolerance: Annotated[
+        float, Field(gt=0, lt=1, allow_inf_nan=False)
+    ] = 1e-4
+
+    @classmethod
+    def _normalize_init_kwargs(cls, kwargs):
+        kwargs = dict(kwargs)
+        for old, new in (
+            ("bin_size", "sample_spacing"),
+            ("win_size", "peak_window"),
+            ("window_size", "peak_window"),
+            ("max_fullwave_range", "max_recording_span"),
+        ):
+            if old in kwargs:
+                if new in kwargs:
+                    raise ValueError(f"Specify only one of {old} and {new}")
+                warnings.warn(
+                    f"{old} is deprecated; use {new} in seconds",
+                    DeprecationWarning,
+                    stacklevel=3,
+                )
+                seconds = TypeAdapter(TimeInterval).validate_python(kwargs.pop(old))
+                kwargs[new] = seconds
+        return kwargs
+
+    def _to_cpp(self):
+        self._cpp_object.validate()
+        return _helios.FWFSettings(self._cpp_object)
+
+    def _pre_set(self, field, value):
+        if self._during_init:
+            return
+        spacing = value if field == "sample_spacing" else self.sample_spacing
+        window = value if field == "peak_window" else self.peak_window
+        if window < 2 * spacing or window / spacing > 1e9:
+            raise ValueError(
+                "peak_window must be >= 2 * sample_spacing and representable"
+            )
 
     def _post_set(self, field):
-        if field not in {"bin_size", "window_size"}:
-            return
-
-        if self._during_init and field != "window_size":
-            return
-
-        if self.window_size is not None and self.window_size < 2 * self.bin_size:
-            raise ValueError("window_size must satisfy window_size >= 2 * bin_size.")
+        # All settings are present when the final initialization field is set.
+        if not self._during_init or field == "recording_tail_tolerance":
+            self._cpp_object.validate()
 
 
 # Storage for global settings

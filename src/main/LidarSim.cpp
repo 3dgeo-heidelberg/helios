@@ -41,7 +41,7 @@ LidarSim::init(std::string surveyPath,
                size_t kdtJobs,
                size_t kdtGeomJobs,
                size_t sahLossNodes,
-               bool const legacyEnergyModel)
+               filems::LasIntensitySettings intensity)
 {
   // Info about execution arguments
   std::stringstream ss;
@@ -91,8 +91,14 @@ LidarSim::init(std::string surveyPath,
   survey->scanner->setFixedIncidenceAngle(fixedIncidenceAngle);
 
   // Build main facade for File Management System, associated to the survey
-  std::shared_ptr<fms::FMSFacade> fms = fms::FMSFacadeFactory().buildFacade(
-    outputPath, lasScale, lasOutput, las10, zipOutput, splitByChannel, *survey);
+  std::shared_ptr<fms::FMSFacade> fms =
+    fms::FMSFacadeFactory(intensity).buildFacade(outputPath,
+                                                 lasScale,
+                                                 lasOutput,
+                                                 las10,
+                                                 zipOutput,
+                                                 splitByChannel,
+                                                 *survey);
 
   // Build thread pool for parallel computation
   /*
@@ -117,7 +123,6 @@ LidarSim::init(std::string surveyPath,
                                      pulseThreadPool,
                                      std::abs(chunkSize),
                                      gpsStartTime,
-                                     legacyEnergyModel,
                                      true,
                                      false,
                                      fms);

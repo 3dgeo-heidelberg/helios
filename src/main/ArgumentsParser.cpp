@@ -203,6 +203,26 @@ ArgumentsParser::parseZipOutput()
   return findIndexOfArgument("--zipOutput") >= 0;
 }
 
+helios::filems::LasIntensitySettings
+ArgumentsParser::parseLasIntensity()
+{
+  auto bound = [&](char const* flag, double fallback) {
+    int const index = findIndexOfArgument(flag);
+    if (index < 0)
+      return fallback;
+    if (index + 1 >= argc)
+      throw std::invalid_argument(std::string("Missing value for ") + flag);
+    std::string const value(argv[index + 1]);
+    size_t end;
+    double const result = std::stod(value, &end);
+    if (end != value.size())
+      throw std::invalid_argument(std::string("Invalid value for ") + flag);
+    return result;
+  };
+  return { bound("--lasIntensityMinDbm", -120.0),
+           bound("--lasIntensityMaxDbm", 30.0) };
+}
+
 double
 ArgumentsParser::parseLasScale()
 {
@@ -267,12 +287,6 @@ bool
 ArgumentsParser::parseSplitByChannel()
 {
   return findIndexOfArgument("--splitByChannel") >= 0;
-}
-
-bool
-ArgumentsParser::parseLegacyEnergyModel()
-{
-  return findIndexOfArgument("--legacyEnergyModel") >= 0;
 }
 
 // *** PRIVATE METHODS *** //

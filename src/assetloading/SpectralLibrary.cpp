@@ -62,7 +62,9 @@ SpectralLibrary::readFileAster(fs::path path)
       boost::split(values, line, boost::is_any_of("\t"));
       wavelength = boost::lexical_cast<float>(values.at(0));
       boost::trim_right(values.at(1));
-      reflectance = boost::lexical_cast<float>(values.at(1));
+      // Material::reflectance expects a value in [0, 1], but the spectra files
+      // have it in [0, 100]
+      reflectance = boost::lexical_cast<float>(values.at(1)) / 100.0f;
       sampleRead = true;
 
       if (wavelength < wavelength_um) {
@@ -137,6 +139,7 @@ SpectralLibrary::setReflectances(Scene* scene)
 
   for (Primitive* prim : scene->primitives) {
     if (!isnan(prim->material->reflectance)) {
+      prim->material->validate();
       continue; // if a reflectance was set, this has precedence over spectra
     }
 
@@ -171,6 +174,6 @@ SpectralLibrary::setReflectances(Scene* scene)
     }
 
     prim->material->reflectance = it->second;
-    prim->material->setSpecularity();
+    prim->material->validate();
   }
 }

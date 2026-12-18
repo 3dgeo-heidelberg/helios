@@ -2,6 +2,7 @@ import copy
 import json
 import os
 import shutil
+import struct
 from pathlib import Path
 
 import numpy as np
@@ -17,7 +18,7 @@ import helios.serialization as serialization
 from helios.platforms import DynamicPlatformSettings, Platform, TrajectorySettings
 from helios.serialization import _MIGRATIONS, register_migration
 from helios.scanner import Scanner
-from helios.scene import DynamicScene, ScenePart, StaticScene
+from helios.scene import DynamicScene, Material, ScenePart, StaticScene
 from helios.settings import ExecutionSettings, OutputFormat, ProgressBarStrategy
 from helios.survey import Survey
 from helios.utils import add_asset_directory, get_asset_directories, set_rng_seed
@@ -174,8 +175,11 @@ def test_roundtrip_yaml_inline(tmp_path):
         document = yaml.safe_load(handle)
     assert "$schema" not in document
     assert "model_ref" not in str(document["fields"]["trajectory_settings"])
-    assert document["serialization_major_version"] == 0
-    assert document["serialization_minor_version"] == 0
+    assert document["serialization_major_version"] == 2
+    assert (
+        document["serialization_minor_version"]
+        == serialization.SERIALIZATION_FORMAT_MINOR_VERSION
+    )
 
     loaded = DynamicPlatformSettings.from_yaml(yaml_path)
     assert loaded.speed_m_s == 42.0
@@ -257,7 +261,7 @@ def test_invalid_yaml_fails_schema_validation(tmp_path):
     with yaml_path.open("w", encoding="utf-8") as handle:
         yaml.safe_dump(
             {
-                "serialization_major_version": 0,
+                "serialization_major_version": 2,
                 "serialization_minor_version": 0,
                 "fields": {},
             },
@@ -349,13 +353,13 @@ def test_from_yaml_raises_for_cyclic_model_references(tmp_path):
     platform_yaml = tmp_path / "platform.yaml"
 
     platform_doc = {
-        "serialization_major_version": 0,
+        "serialization_major_version": 2,
         "serialization_minor_version": 0,
         "model_class": "helios.platforms.Platform",
         "fields": {"platform_settings": {"model_ref": dynamic_yaml.name}},
     }
     dynamic_doc = {
-        "serialization_major_version": 0,
+        "serialization_major_version": 2,
         "serialization_minor_version": 0,
         "model_class": "helios.platforms.DynamicPlatformSettings",
         "fields": {"trajectory_settings": {"model_ref": platform_yaml.name}},
@@ -399,7 +403,7 @@ def test_binary_deserialization_requires_existing_loader(tmp_path):
     yaml_path.write_text(
         yaml.safe_dump(
             {
-                "serialization_major_version": 0,
+                "serialization_major_version": 2,
                 "serialization_minor_version": 0,
                 "model_class": "helios.platforms.Platform",
                 "fields": {},
@@ -419,7 +423,7 @@ def test_binary_deserialization_rejects_unknown_loader_method(tmp_path):
     yaml_path.write_text(
         yaml.safe_dump(
             {
-                "serialization_major_version": 0,
+                "serialization_major_version": 2,
                 "serialization_minor_version": 0,
                 "model_class": "helios.platforms.Platform",
                 "fields": {},
@@ -439,7 +443,7 @@ def test_provenance_deserialization_rejects_unknown_constructor(tmp_path):
     yaml_path.write_text(
         yaml.safe_dump(
             {
-                "serialization_major_version": 0,
+                "serialization_major_version": 2,
                 "serialization_minor_version": 0,
                 "model_class": "helios.platforms.DynamicPlatformSettings",
                 "fields": {},
@@ -463,7 +467,7 @@ def test_provenance_deserialization_rejects_operations_without_constructor(tmp_p
     yaml_path.write_text(
         yaml.safe_dump(
             {
-                "serialization_major_version": 0,
+                "serialization_major_version": 2,
                 "serialization_minor_version": 0,
                 "model_class": "helios.platforms.DynamicPlatformSettings",
                 "fields": {},
@@ -482,7 +486,7 @@ def test_deserialize_model_document_rejects_missing_provenance_operation_method(
     tmp_path,
 ):
     document = {
-        "serialization_major_version": 0,
+        "serialization_major_version": 2,
         "serialization_minor_version": 0,
         "model_class": f"{OperationModel.__module__}.{OperationModel.__qualname__}",
         "fields": {},
@@ -505,7 +509,7 @@ def test_deserialize_model_document_rejects_missing_provenance_operation_method(
 
 def test_deserialize_model_document_rejects_invalid_class_identifier(tmp_path):
     document = {
-        "serialization_major_version": 0,
+        "serialization_major_version": 2,
         "serialization_minor_version": 0,
         "model_class": "InvalidClassName",
         "fields": {},
@@ -522,7 +526,7 @@ def test_deserialize_model_document_rejects_invalid_class_identifier(tmp_path):
 
 def test_deserialize_model_document_rejects_unresolvable_class(tmp_path):
     document = {
-        "serialization_major_version": 0,
+        "serialization_major_version": 2,
         "serialization_minor_version": 0,
         "model_class": "helios.platforms.DoesNotExist",
         "fields": {},
@@ -539,7 +543,7 @@ def test_deserialize_model_document_rejects_unresolvable_class(tmp_path):
 
 def test_deserialize_model_document_rejects_non_model_class(tmp_path):
     document = {
-        "serialization_major_version": 0,
+        "serialization_major_version": 2,
         "serialization_minor_version": 0,
         "model_class": "helios.platforms.Printable",
         "fields": {},
@@ -556,7 +560,7 @@ def test_deserialize_model_document_rejects_non_model_class(tmp_path):
 
 def test_deserialize_model_document_rejects_incompatible_expected_type(tmp_path):
     document = {
-        "serialization_major_version": 0,
+        "serialization_major_version": 2,
         "serialization_minor_version": 0,
         "model_class": "helios.platforms.PlatformSettings",
         "fields": {},
@@ -584,7 +588,7 @@ def test_apply_migrations_raises_if_migration_missing(monkeypatch):
         ):
             serialization._apply_migrations(
                 {
-                    "serialization_major_version": 0,
+                    "serialization_major_version": 2,
                     "serialization_minor_version": 0,
                     "model_class": "helios.scanner.Scanner",
                     "fields": {},
@@ -616,7 +620,7 @@ def test_apply_migrations_rejects_invalid_major_version_from_migration(monkeypat
         with pytest.raises(ValueError, match="Invalid migration result: expected"):
             serialization._apply_migrations(
                 {
-                    "serialization_major_version": 0,
+                    "serialization_major_version": 2,
                     "serialization_minor_version": 0,
                     "model_class": "helios.scanner.Scanner",
                     "fields": {},
@@ -647,7 +651,7 @@ def test_apply_migrations_rejects_non_increasing_minor_version(monkeypatch):
         with pytest.raises(ValueError, match="serialization_minor_version > 0"):
             serialization._apply_migrations(
                 {
-                    "serialization_major_version": 0,
+                    "serialization_major_version": 2,
                     "serialization_minor_version": 0,
                     "model_class": "helios.scanner.Scanner",
                     "fields": {},
@@ -741,8 +745,11 @@ def test_dynamic_scene_yaml_roundtrip_replays_only_xml_provenance(tmp_path):
     with yaml_path.open("r", encoding="utf-8") as handle:
         document = yaml.safe_load(handle)
 
-    assert document["serialization_major_version"] == 0
-    assert document["serialization_minor_version"] == 0
+    assert document["serialization_major_version"] == 2
+    assert (
+        document["serialization_minor_version"]
+        == serialization.SERIALIZATION_FORMAT_MINOR_VERSION
+    )
     assert document["model_class"] == "helios.scene.DynamicScene"
     assert document["fields"] == {}
     assert document["provenance"] == {
@@ -1321,6 +1328,10 @@ def test_scene_bundle_copies_material_files_from_loaded_scene_part(tmp_path):
     staged_mtl = tmp_path / source_mtl.name
     shutil.copy2(source_obj, staged_obj)
     shutil.copy2(source_mtl, staged_mtl)
+    texture = tmp_path / "diffuse.png"
+    texture.write_bytes(b"texture data")
+    with staged_mtl.open("a", encoding="utf-8") as handle:
+        handle.write("\nmap_Kd diffuse.png\nhelios_useVertexColors true\n")
 
     scene_part = ScenePart.from_obj(staged_obj)
     scene = StaticScene(scene_parts=[scene_part])
@@ -1352,6 +1363,8 @@ def test_scene_bundle_copies_material_files_from_loaded_scene_part(tmp_path):
 
     mtl_files = sorted(bundle_dir.glob("*.mtl"))
     assert [path.name for path in mtl_files] == [source_mtl.name]
+    assert "map_Kd diffuse.png" in mtl_files[0].read_text(encoding="utf-8")
+    assert (bundle_dir / texture.name).read_bytes() == texture.read_bytes()
 
 
 def test_to_bundle_passes_binary_flag(tmp_path):
@@ -1374,7 +1387,9 @@ def test_from_binary_stores_provenance(tmp_path):
         scene_parts=[ScenePart.from_obj("data/sceneparts/basic/box/box100.obj", id=4)]
     )
     binary_path = tmp_path / "scene.bin"
-    scene.to_binary(binary_path)
+    scene.to_binary(binary_path, compression_level=0)
+    with binary_path.open("rb") as stream:
+        assert stream.read(12) == struct.pack("=8sI", b"HELIOSSC", 1)
 
     loaded = StaticScene.from_binary(binary_path)
     assert loaded._provenance["constructor"]["method"] == "from_binary"
@@ -1390,3 +1405,52 @@ def test_from_binary_stores_provenance(tmp_path):
         assert not recorded_path.is_absolute()
 
     assert Path(recorded_binary_file).name == binary_path.name
+
+
+def test_material_document_roundtrip_and_old_major_rejected(tmp_path):
+    material = Material(ks=0.3, is_direction_independent=True)
+    path = material.to_yaml(tmp_path / "material.yaml")
+    restored = Material.from_yaml(path)
+    assert restored.ks == 0.3
+    assert restored.is_direction_independent
+    document = yaml.safe_load(path.read_text())
+    document["serialization_major_version"] = 0
+    with pytest.raises(ValueError, match="Unsupported serialization major"):
+        serialization._apply_migrations(document, path)
+
+
+@pytest.mark.parametrize("compressed", [False, True])
+@pytest.mark.parametrize(
+    "payload",
+    [
+        struct.pack("=8sI", b"INVALID!", 1),
+        struct.pack("=8sI", b"HELIOSSC", 2),
+    ],
+)
+def test_binary_scene_rejects_invalid_header(tmp_path, compressed, payload):
+    import zlib
+
+    path = tmp_path / "invalid.bin"
+    path.write_bytes(zlib.compress(payload) if compressed else payload)
+    import _helios
+
+    with pytest.raises(_helios.HeliosException, match="Unsupported scene format"):
+        StaticScene.from_binary(path)
+
+
+def test_mtl_scattering_matches_obj_and_yaml(tmp_path):
+    part = ScenePart.from_obj("data/sceneparts/toyblocks/cylinder.obj")
+    material = Material.from_file(
+        "data/sceneparts/toyblocks/cylinder.mtl", "Material.007"
+    )
+    assert material.ks == pytest.approx(0.5 / (0.64 + 0.5))
+    assert part.materials["Material.007"].ks == material.ks
+    path = material.to_yaml(tmp_path / "inferred.yaml")
+    assert Material.from_yaml(path).ks == material.ks
+
+
+def test_mtl_scattering_error_identifies_material(tmp_path):
+    path = tmp_path / "invalid.mtl"
+    path.write_text("newmtl brick\nhelios_kd 0.4\nhelios_ks 0.2\n")
+    with pytest.raises(RuntimeError, match=r"invalid.mtl.*brick.*helios_kd.*helios_ks"):
+        Material.from_file(path, "brick")

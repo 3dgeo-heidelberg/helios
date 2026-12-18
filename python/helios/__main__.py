@@ -110,7 +110,21 @@ from pathlib import Path
     type=click.FLOAT,
     default=0.0001,
     show_default=True,
-    help="Specify the decimal scale factor for LAS output",
+    help="Specify the decimal scale factor for LAS coordinates",
+)
+@optgroup.option(
+    "--lasIntensityMinDbm",
+    type=click.FLOAT,
+    default=-120.0,
+    show_default=True,
+    help="Lower LAS intensity bound in dBm.",
+)
+@optgroup.option(
+    "--lasIntensityMaxDbm",
+    type=click.FLOAT,
+    default=30.0,
+    show_default=True,
+    help="Upper LAS intensity bound in dBm.",
 )
 @optgroup.group("Execution")
 @optgroup.option(
@@ -261,7 +275,13 @@ def cli(**kw):
     elif kw.get("silent"):
         verbosity = LogVerbosity.SILENT
 
-    output_settings = OutputSettings()
+    try:
+        output_settings = OutputSettings(
+            las_intensity_min_dbm=kw["lasintensitymindbm"],
+            las_intensity_max_dbm=kw["lasintensitymaxdbm"],
+        )
+    except ValueError as exc:
+        raise click.UsageError(str(exc)) from exc
     execution_settings = ExecutionSettings()
 
     execution_settings.parallelization = kw.get("parallelization")

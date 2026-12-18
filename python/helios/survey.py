@@ -7,7 +7,7 @@ from helios.platforms import (
     TrajectorySettings,
     _specify_platform_settings_type,
 )
-from helios.scanner import Scanner, ScannerSettings
+from helios.scanner import Scanner, ScannerSettings, _restore_scanner_pulses
 from helios.scene import DynamicScene, StaticScene, _Scene
 from helios.callbacks import (
     CPP_HOOK_END_OF_LEG_POLICY_MAP,
@@ -123,6 +123,9 @@ class Survey(Model, cpp_class=_helios.Survey):
     name: str = ""
     gps_time: datetime = datetime.now(timezone.utc)
     full_waveform_settings: FullWaveformSettings = FullWaveformSettings()
+    # Configuration overrides survive YAML replay of an XML-loaded survey.
+    _serialization_restore_fields = {"scanner": _restore_scanner_pulses}
+    _serialization_replace_model_fields = frozenset({"full_waveform_settings"})
 
     @validate_call(config={"arbitrary_types_allowed": True})
     def run(
@@ -161,6 +164,7 @@ class Survey(Model, cpp_class=_helios.Survey):
         # Update the settings to use
         execution_settings = compose_execution_settings(execution_settings, parameters)
         output_settings = compose_output_settings(output_settings, parameters)
+        las_intensity = output_settings._las_intensity_settings()
         callbacks = tuple(callbacks or ())
         progressbar_controller = None
 
@@ -223,7 +227,7 @@ class Survey(Model, cpp_class=_helios.Survey):
             self.scanner._cpp_object.write_waveform = output_settings.write_waveform
             self.scanner._cpp_object.write_pulse = output_settings.write_pulse
 
-            fms = _helios.FMSFacadeFactory().build_facade(
+            fms = _helios.FMSFacadeFactory(las_intensity).build_facade(
                 str(output),
                 output_settings.las_scale,
                 las_output,
@@ -254,7 +258,6 @@ class Survey(Model, cpp_class=_helios.Survey):
             pulse_thread_pool,
             execution_settings.chunk_size,
             str(self.gps_time.timestamp()),
-            True,
             export_to_file,
             execution_settings.discard_shutdown,
             fms,
@@ -346,6 +349,9 @@ class Survey(Model, cpp_class=_helios.Survey):
                         laspy.ExtraBytesParams("echo_width", "f8"),
                         laspy.ExtraBytesParams("fullwaveIndex", "i4"),
                         laspy.ExtraBytesParams("hitObjectId", "i4"),
+                        laspy.ExtraBytesParams(
+                            "heliosAmplitude", "f8", "Received peak power (nW)"
+                        ),
                     ]
                 )
                 if output_settings.write_hit_object_class:
@@ -353,6 +359,14 @@ class Survey(Model, cpp_class=_helios.Survey):
                         [laspy.ExtraBytesParams("hitObjectClass", "u2")]
                     )
                 header.generating_software = "HELIOS++"
+                header.vlrs.append(
+                    laspy.VLR(
+                        user_id="HELIOS++",
+                        record_id=1,
+                        description="LAS intensity encoding",
+                        record_data=las_intensity.metadata().encode("ascii"),
+                    )
+                )
 
                 las = laspy.LasData(header)
                 las.synthetic = np.ones_like(las.synthetic)
@@ -360,7 +374,8 @@ class Survey(Model, cpp_class=_helios.Survey):
                 las.x = measurements["position"][:, 0]
                 las.y = measurements["position"][:, 1]
                 las.z = measurements["position"][:, 2]
-                las.intensity = measurements["intensity"]
+                las.heliosAmplitude = measurements["intensity"]
+                las.intensity = las_intensity.encode(measurements["intensity"])
                 las.return_number = measurements["return_number"]
                 las.number_of_returns = measurements["number_of_returns"]
                 las.gps_time = measurements["gps_time"]

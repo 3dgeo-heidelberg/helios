@@ -90,3 +90,21 @@ def test_cli_incorrect_file_extension(tmp_path):
     runner = CliRunner()
     result = runner.invoke(cli, ["--dryrun", str(survey_file)])
     assert result.exit_code != 0
+
+
+def test_cli_las_intensity_bounds():
+    runner = CliRunner()
+    survey = "data/surveys/demo/box_survey_static_puck.xml"
+    args = ["--lasIntensityMinDbm", "-80", "--lasIntensityMaxDbm", "-10"]
+    with patch("helios.__main__.Survey") as survey_cls:
+        result = runner.invoke(cli, [*args, survey])
+        assert result.exit_code == 0
+        settings = survey_cls.from_xml.return_value.run.call_args.kwargs[
+            "output_settings"
+        ]
+        assert settings.las_intensity_min_dbm == -80
+        assert settings.las_intensity_max_dbm == -10
+
+    result = runner.invoke(cli, ["--lasIntensityMinDbm", "40", "--dryrun", survey])
+    assert result.exit_code == 2
+    assert "LAS intensity" in result.output

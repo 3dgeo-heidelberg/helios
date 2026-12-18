@@ -55,8 +55,8 @@ public:
    * @param exactFormat When true it is assumed that only standard parameters
    * should be considering for each voxel. Using this knowledge parsing
    * process can be accelerated.
-   * @param discardNullPad When true, those voxels with a PadBvTotal of 0
-   *  will be discarded (by default they are preserved)
+   * @param discardNullPad When true, those voxels with a PadBVTotal of 0 or NaN
+   *  are discarded and negative or infinite values are rejected.
    * @param separator The separator between different fields
    *
    * For instance, if 1st line is a header line, 2nd line is a comment line,
@@ -292,6 +292,7 @@ protected:
    *  to ignore transmittive voxels with PadBVTotal==0)
    */
   DetailedVoxel* parseDetailedVoxelLine(std::string& line,
+                                        std::string const& path,
                                         std::string const separator,
                                         bool const exactFormat,
                                         bool const discardNullPad,

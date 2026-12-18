@@ -498,8 +498,9 @@ def test_scenepart_from_xyzs(xyz_parts_dir):
 
 
 def test_scenepart_from_vox():
+    # 36 voxels, of which 16 have PAD = 0 or NaN and are discarded
     scene_parts1 = ScenePart.from_vox(
-        "data/test/semitransparent_voxels.vox",
+        "data/test/transmittive_voxels.vox",
         intersection_mode="transmittive",
     )
     scene_parts2 = ScenePart.from_vox(
@@ -516,7 +517,7 @@ def test_scenepart_from_vox():
         intersection_mode="scaled",
     )
 
-    assert len(scene_parts1._cpp_object.primitives) > 0
+    assert len(scene_parts1._cpp_object.primitives) == 20
     assert len(scene_parts2._cpp_object.primitives) > 0
     assert len(scene_parts3._cpp_object.primitives) > 0
     assert len(scene_parts4._cpp_object.primitives) > 0
@@ -527,6 +528,44 @@ def test_scenepart_from_vox():
             intersection_mode="fixed",
             intersection_argument=0.1,
         )
+
+
+def test_scenepart_from_vox_lad(tmp_path):
+    vox = "data/test/transmittive_voxels.vox"
+
+    named = ScenePart.from_vox(vox, lad="Planophile")
+    assert len(named._cpp_object.primitives) > 0
+
+    lad_file = tmp_path / "erectophile.txt"
+    lad_file.write_text(
+        "# inclination_deg,g_L\n"
+        + "".join(f"{deg},{1 - math.cos(2 * math.radians(deg))}\n" for deg in range(91))
+    )
+    from_file = ScenePart.from_vox(vox, lad=str(lad_file))
+    assert len(from_file._cpp_object.primitives) > 0
+
+    with pytest.raises(HeliosException, match="lad_does_not_exist"):
+        ScenePart.from_vox(vox, lad="lad_does_not_exist.txt")
+
+
+def test_scenepart_from_xml_vox_lad(tmp_path):
+    vox = Path("data/test/transmittive_voxels.vox").absolute()
+    xml = tmp_path / "vox_scene.xml"
+    xml.write_text(
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        "<document>\n"
+        '  <scene id="vox" name="vox">\n'
+        "    <part>\n"
+        '      <filter type="detailedvoxels">\n'
+        f'        <param type="string" key="filepath" value="{vox.as_posix()}" />\n'
+        '        <param type="string" key="lad" value="erectophile" />\n'
+        "      </filter>\n"
+        "    </part>\n"
+        "  </scene>\n"
+        "</document>\n"
+    )
+    part = ScenePart.from_xml(str(xml), id=0)
+    assert len(part._cpp_object.primitives) == 20
 
 
 def test_scenepart_bbox_extraction(box):
@@ -1155,19 +1194,10 @@ def test_update_material_attribute_for_specific_primitives(xyz_file):
         intersection_mode="scaled",
         intersection_argument=0.5,
     )
-    scene_part_vox.materials["default"].specular_components = [0.1437, 0.2, 0.3434, 0.4]
-    assert (
-        round(
-            scene_part_vox._cpp_object.primitives[0].material.specular_components[0], 4
-        )
-        == 0.1437
-    )
-    assert (
-        round(
-            scene_part_vox._cpp_object.primitives[0].material.specular_components[2], 4
-        )
-        == 0.3434
-    )
+    scene_part_vox.materials["default"].ks = 0.1437
+    scene_part_vox.materials["default"].is_direction_independent = True
+    assert scene_part_vox._cpp_object.primitives[0].material.ks == 0.1437
+    assert scene_part_vox._cpp_object.primitives[0].material.is_direction_independent
 
     scene_part_tif = ScenePart.from_tiff("data/test/dem_hd_sub.tif")
     scene_part_tif.materials["default"].specular_exponent = 25.0
@@ -1954,3 +1984,13 @@ def test_npy_beam_origin_in_scene_coordinates():
         + points["beam_direction"] * points["distance"][:, np.newaxis]
     )
     np.testing.assert_allclose(reconstructed, points["position"], atol=1e-6)
+
+
+@pytest.mark.parametrize("value", [-0.1, 1.1, float("nan"), float("inf")])
+def test_material_rejects_invalid_ks(value):
+    with pytest.raises(ValueError):
+        Material(ks=value)
+    material = Material()
+    with pytest.raises(ValueError):
+        material.ks = value
+    assert material.ks == 0

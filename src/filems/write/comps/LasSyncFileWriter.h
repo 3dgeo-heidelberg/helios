@@ -53,27 +53,17 @@ public:
    * @see filems::LasWriterSpec::LasWriterSpec
    * @see filems::LasWriterSpec::scaleFactor
    * @see filems::LasWriterSpec::offset
-   * @see filems::LasWriterSpec::minIntensity
-   * @see filems::LasWriterSpec::deltaIntensity
    * @see filems::LasWriterSpec
    */
   explicit LasSyncFileWriter(const std::string& path,
                              bool const compress = false,
                              double const scaleFactor = 0.0001,
                              glm::dvec3 const offset = glm::dvec3(0, 0, 0),
-                             double const minIntensity = 0.0,
-                             double const deltaIntensity = 1000000.0,
+                             LasIntensitySettings intensity = {},
                              bool const writeHitObjectClass = false,
-                             bool const createWriter = true
-
-                             )
+                             bool const createWriter = true)
     : SingleSyncFileWriter<WriteArgs...>(path)
-    , lws(path,
-          scaleFactor,
-          offset,
-          minIntensity,
-          deltaIntensity,
-          writeHitObjectClass)
+    , lws(path, scaleFactor, offset, intensity, writeHitObjectClass)
     , finished(false)
   {
     // If construct must create the writer
@@ -127,7 +117,7 @@ public:
    */
   void finish() override
   {
-    if (finished)
+    if (finished || !lw)
       return;                               // Check whether finished or not
     lw->update_header(&lws.lwHeader, true); // Update the writer's header
     lws.finish();    // Finish the initialized specification

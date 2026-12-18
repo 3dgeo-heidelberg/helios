@@ -1,5 +1,6 @@
 #include <cmath>
 #include <iostream>
+#include <sstream>
 
 #include <glm/gtx/norm.hpp>
 #include <logger_core.hpp>
@@ -11,10 +12,10 @@
 
 namespace {
 /**
-+ * @brief Signed angle (rad) in the XY plane that rotates \p from onto \p to
-+ *  around +Z. Counter-clockwise (seen from above) is positive. Range
-+ *  \f$(-\pi, \pi]\f$.
-+ */
+ * @brief Signed angle (rad) in the XY plane that rotates \p from onto \p to
+ *  around +Z. Counter-clockwise (seen from above) is positive. Range
+ *  \f$(-\pi, \pi]\f$.
+ */
 double
 signedAngleXY(glm::dvec3 const& from, glm::dvec3 const& to)
 {
@@ -22,8 +23,6 @@ signedAngleXY(glm::dvec3 const& from, glm::dvec3 const& to)
                     from.x * to.x + from.y * to.y); // |a||b| cos(phi)
 }
 }
-
-using namespace std;
 
 // ***  CONSTRUCTION / DESTRUCTION  *** //
 // ************************************ //

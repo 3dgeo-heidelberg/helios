@@ -48,6 +48,7 @@ If you use HELIOS in your research, please cite
    :caption: Explanation
 
    scanners_platforms
+   surveys
    intensity_fwf
    error_randomness
    serialization

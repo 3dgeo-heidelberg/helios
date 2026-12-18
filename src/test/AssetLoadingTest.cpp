@@ -1,3 +1,4 @@
+#include <assetloading/MaterialsFileReader.h>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -115,6 +116,44 @@ TEST_CASE("XML filter parameters retain their variant alternatives",
 TEST_CASE("Asset Loading Tests")
 {
   double const eps = 0.00001;
+
+  SECTION("Beam sampling coverage defaults, inheritance and validation")
+  {
+    std::string path = "data/scanners_tls.xml";
+    std::vector<std::string> assets{ "." };
+    XmlAssetsLoader loader(path, assets);
+    REQUIRE(loader.createFWFSettingsFromXml(nullptr)->beamSamplingFactor ==
+            1.5);
+    tinyxml2::XMLDocument document;
+    REQUIRE(
+      document.Parse("<FWFSettings beamSamplingMethod='cartesian' "
+                     "beamSamplingFactor='2.0' beamSampleQuality='8'/>") ==
+      tinyxml2::XML_SUCCESS);
+    auto node = document.RootElement();
+    auto settings = loader.createFWFSettingsFromXml(node);
+    REQUIRE(settings->beamSamplingFactor == 2.0);
+    REQUIRE(settings->beamSampleQuality == 8);
+    REQUIRE(settings->beamSamplingMethod == BeamSamplingMethod::Cartesian);
+    REQUIRE(loader.createFWFSettingsFromXml(nullptr)->beamSamplingMethod ==
+            BeamSamplingMethod::Polar);
+    node->DeleteAttribute("beamSamplingMethod");
+    REQUIRE(
+      loader.createFWFSettingsFromXml(node, settings)->beamSamplingMethod ==
+      BeamSamplingMethod::Cartesian);
+    node->SetAttribute("beamSamplingMethod", "invalid");
+    REQUIRE_THROWS_AS(loader.createFWFSettingsFromXml(node),
+                      std::invalid_argument);
+    node->SetAttribute("beamSamplingMethod", "polar");
+    REQUIRE(loader.createFWFSettingsFromXml(node)->beamSamplingMethod ==
+            BeamSamplingMethod::Polar);
+    node->DeleteAttribute("beamSamplingFactor");
+    REQUIRE(
+      loader.createFWFSettingsFromXml(node, settings)->beamSamplingFactor ==
+      2.0);
+    node->SetAttribute("beamSamplingFactor", 0.0);
+    REQUIRE_THROWS_AS(loader.createFWFSettingsFromXml(node),
+                      std::invalid_argument);
+  }
 
   SECTION("Dynamic scenes default to a sequential Simple KD-tree")
   {
@@ -697,20 +736,115 @@ TEST_CASE("Asset Loading Tests")
     REQUIRE(tri->material != nullptr);
     REQUIRE(tri->material->matFilePath == mtlPath.string());
     REQUIRE(tri->material->name == "SpaceMat");
-    const float eps = 1e-5f;
-
-    REQUIRE(tri->material->ka[0] == Catch::Approx(0.10f).margin(eps));
-    REQUIRE(tri->material->ka[1] == Catch::Approx(0.20f).margin(eps));
-    REQUIRE(tri->material->ka[2] == Catch::Approx(0.30f).margin(eps));
-
-    REQUIRE(tri->material->kd[0] == Catch::Approx(0.40f).margin(eps));
-    REQUIRE(tri->material->kd[1] == Catch::Approx(0.50f).margin(eps));
-    REQUIRE(tri->material->kd[2] == Catch::Approx(0.60f).margin(eps));
-
-    REQUIRE(tri->material->ks[0] == Catch::Approx(0.70f).margin(eps));
-    REQUIRE(tri->material->ks[1] == Catch::Approx(0.80f).margin(eps));
-    REQUIRE(tri->material->ks[2] == Catch::Approx(0.90f).margin(eps));
+    REQUIRE(tri->material->ks == Catch::Approx(0.7 / 1.1));
+    REQUIRE_FALSE(tri->material->isDirectionIndependent);
 
     fs::remove_all(tempDir);
   }
+}
+
+TEST_CASE("MTL scattering resolves explicit weights before Wavefront colours",
+          "[assetloading][material]")
+{
+  auto path = std::filesystem::temp_directory_path() /
+              "helios_explicit_material_test.mtl";
+  struct Cleanup
+  {
+    std::filesystem::path path;
+    ~Cleanup() { std::filesystem::remove(path); }
+  } cleanup{ path };
+  {
+    std::ofstream out(path);
+    out << "newmtl first\nhelios_ks 0.25\nNs 4\nKd 0 0 0\nKs 0 0 0\n"
+           "newmtl second\nhelios_is_direction_independent "
+           "TRUE\nhelios_ks 0\n"
+           "newmtl last\nKd 1 1 1\nKs 1 1 1\n";
+  }
+  auto mats = MaterialsFileReader::loadMaterials(path.string());
+  REQUIRE(mats.at("first")->ks == 0.25);
+  REQUIRE(mats.at("first")->specularExponent == 4);
+  REQUIRE_FALSE(mats.at("first")->isDirectionIndependent);
+  REQUIRE(mats.at("second")->isDirectionIndependent);
+  REQUIRE(mats.at("second")->ks == 0);
+  REQUIRE(mats.size() == 3);
+  REQUIRE(mats.at("last")->ks == 0.5);
+
+  for (auto const& [properties, expected] :
+       std::vector<std::pair<std::string, double>>{
+         { "", 0 },
+         { "Kd 0.1 0.8 0.5", 0 },
+         { "Ks 0.3 0.8 0.7", 0.3 },
+         { "Ks 0.2 1 1\nKd 0.6 0 0", 0.25 },
+         { "Kd 0.8\nKs 0.2", 0.2 },
+         { "Kd 0 1 1\nKs 0 1 1", 0 },
+         { "Kd 0\nKs 0.1", 1 },
+         { "Ks 0.9\nKs 0.3", 0.3 },
+         { "Ks 0.9\nhelios_is_direction_independent true", 0 },
+         { "Ks xyz 0 0 0\nhelios_kd 0.8", 0.2 },
+         { "helios_kd 0\nKs 0", 1 },
+         { "helios_ks 0\nKs 1", 0 },
+         { "helios_kd 1\nhelios_ks 0", 0 },
+         { "helios_kd 0.999999\nhelios_ks 0", 0 },
+         { "helios_kd 0.25\nhelios_ks 0.750001", 0.750001 },
+         { "helios_ks 1\nhelios_ks 0.4\nhelios_kd 0.6000009", 0.4 },
+         { "  Kd\t0.2 0 0 # diffuse\n  Ks 0.6 # specular", 0.75 },
+         { "Ks", 0 },
+         { "Ks 1 0", 0 },
+         { "Ks -0.5", 0 },
+         { "Ks 1.1", 0 },
+         { "Ks nan", 0 },
+         { "Ks inf", 0 },
+         { "Ks spectral file.rfl", 0 },
+         { "Ks 1\nKd xyz 1 1 1", 0 },
+         { "Ks 1\nKd invalid", 0 },
+       }) {
+    CAPTURE(properties);
+    {
+      std::ofstream out(path);
+      out << "newmtl sample\n" << properties;
+    }
+    auto const loaded = MaterialsFileReader::loadMaterials(path.string());
+    REQUIRE(loaded.at("sample")->ks == Catch::Approx(expected));
+  }
+  for (auto line : { "helios_reflectance 50",
+                     "helios_reflectance -0.1",
+                     "helios_reflectance inf" }) {
+    {
+      std::ofstream out(path);
+      out << "newmtl invalid\n" << line << "\n";
+    }
+    REQUIRE_THROWS(MaterialsFileReader::loadMaterials(path.string()));
+  }
+  for (auto line : { "helios_ks -1",
+                     "helios_ks 1.1",
+                     "helios_ks nan",
+                     "helios_ks inf",
+                     "helios_kd",
+                     "helios_kd inf",
+                     "helios_kd nan",
+                     "helios_kd -0.1",
+                     "helios_kd 1.1",
+                     "helios_kd 0.5\nhelios_ks 0.500002",
+                     "helios_kd 0.5\nhelios_ks 0.499998",
+                     "helios_is_direction_independent true\nhelios_kd 2" }) {
+    CAPTURE(line);
+    {
+      std::ofstream out(path);
+      out << "newmtl invalid\n" << line << "\nnewmtl next\n";
+    }
+    REQUIRE_THROWS(MaterialsFileReader::loadMaterials(path.string()));
+  }
+  {
+    std::ofstream out(path);
+    out << "newmtl invalid\nhelios_is_direction_independent maybe\n";
+  }
+  REQUIRE_THROWS(MaterialsFileReader::loadMaterials(path.string()));
+}
+
+TEST_CASE("Obsolete material randomization is rejected",
+          "[assetloading][material]")
+{
+  WavefrontObjFileLoader loader;
+  loader.params[GENERATE("randomMaterials", "randomRange")] = 1;
+  REQUIRE_THROWS(loader.parseMaterials());
 }

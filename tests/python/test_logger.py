@@ -304,3 +304,43 @@ def test_run_w_ex_set(tmp_path):
     log_file = log_files[0]
     text_data = log_file.read_text()
     assert "Waypoint reached!" in text_data
+
+
+def test_mtl_scattering_warnings(tmp_path):
+    from helios.scene import Material
+
+    path = tmp_path / "colours.mtl"
+    path.write_text(
+        "newmtl mixed\nKd 0.6 0.1 0.9\nKs 0.2 0.3 0.4\n"
+        "newmtl grey\nKs 0.25\n"
+        "newmtl zero\nKs 0 0 0\n"
+        "newmtl black\nKd 0\nKs 0\n"
+        "newmtl invalid\nKs xyz 1 1 1\n"
+        "newmtl diffuse\nKd 0.2 0.3 0.4\n"
+        "newmtl explicit\nKs 1\nhelios_kd 0.4\n"
+        "newmtl override\nhelios_ks 0\nKs 1\n"
+        "newmtl independent\nKs 1\nhelios_is_direction_independent true\n"
+    )
+    logfile = tmp_path / "materials.log"
+    logger.configure_logging(
+        logger.LoggingConfig(
+            level=logging.WARNING, use_cpp_bridge=True, logfile=logfile
+        ),
+        force=True,
+    )
+    try:
+        Material.from_file(path, "mixed")
+    finally:
+        logger.shutdown_logging()
+
+    warnings = [
+        line for line in logfile.read_text().splitlines() if "colours.mtl" in line
+    ]
+    assert len(warnings) == 5
+    for name in ("mixed", "grey", "zero", "black", "invalid"):
+        (warning,) = [line for line in warnings if f"Material '{name}'" in line]
+        assert "helios_kd or helios_ks" in warning
+        assert "laser wavelength" in warning
+    mixed = next(line for line in warnings if "Material 'mixed'" in line)
+    assert "Ks.R=0.2" in mixed and "Kd.R=0.6" in mixed
+    assert "kd=0.75, ks=0.25" in mixed

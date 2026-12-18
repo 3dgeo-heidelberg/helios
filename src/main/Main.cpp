@@ -87,6 +87,13 @@ main(int argc, char** argv)
       setDefaultRandomnessGeneratorSeed(seed);
 
     // Load lidar simulation
+    helios::filems::LasIntensitySettings intensity;
+    try {
+      intensity = ap.parseLasIntensity();
+    } catch (std::exception const& error) {
+      std::cerr << "Invalid LAS intensity bounds: " << error.what() << '\n';
+      return EXIT_FAILURE;
+    }
     try {
       helios::main::LidarSim app;
       app.init(ap.parseSurveyPath(),
@@ -113,7 +120,7 @@ main(int argc, char** argv)
                ap.parseKDTreeJobs(),
                ap.parseKDTreeGeometricJobs(),
                ap.parseSAHLossNodes(),
-               ap.parseLegacyEnergyModel());
+               intensity);
     } catch (const std::exception& e) {
       std::cerr << "HELIOS++ error: " << e.what() << std::endl;
       return EXIT_FAILURE;

@@ -26,10 +26,64 @@ Scanner and scanner settings
 
 .. autoapifunction:: helios.scanner_from_name
 
+Scanner definition
+^^^^^^^^^^^^^^^^^^
+
+Classes for defining custom scanners, see :doc:`scanners_platforms` and :doc:`scanners_and_platforms`.
+
+.. autoapiclass:: helios.SingleScanner
+   :members:
+
+.. autoapiclass:: helios.MultiScanner
+   :members:
+
+.. autoapiclass:: helios.ScanningDevice
+   :members:
+
+.. autoapiclass:: helios.RotatingOptics
+   :members:
+
+.. autoapiclass:: helios.OscillatingOptics
+   :members:
+
+.. autoapiclass:: helios.LineOptics
+   :members:
+
+.. autoapiclass:: helios.ConicOptics
+   :members:
+
+.. autoapiclass:: helios.RisleyOptics
+   :members:
+
+.. autoapiclass:: helios.Prism
+   :members:
+
+.. autoapiclass:: helios.Detector
+   :members:
+
+.. autoapiclass:: helios.ScannerHead
+   :members:
+
+.. autoapiclass:: helios.Rotation
+   :members:
+
+.. autoapidata:: helios.FWHM_TO_1_OVER_E2
+
+.. autoapidata:: helios.ONE_OVER_E_TO_1_OVER_E2
+
 Platform, platform settings and trajectories
 --------------------------------------------
 
 .. autoapiclass:: helios.Platform
+   :members:
+
+.. autoapiclass:: helios.StaticPlatform
+   :members:
+
+.. autoapiclass:: helios.LinearPathPlatform
+   :members:
+
+.. autoapiclass:: helios.GroundVehiclePlatform
    :members:
 
 .. autoapiclass:: helios.PlatformSettings
