@@ -1,6 +1,7 @@
 #pragma once
 
-#include <logging.hpp>
+#include <filems/util/LasIntensitySettings.h>
+
 #include <string>
 #include <vector>
 
@@ -137,25 +138,6 @@ public:
    */
   bool parseDisableLegNoise();
   /**
-   * @brief Parse the rebuild scene flag from invocation arguments
-   * @return True if rebuild scene flag was specified, False otherwise
-   */
-  bool parseRebuildScene();
-  /**
-   * @brief Parse the write scene flag from invocation arguments
-   * @return True if write scene flag was specified, false otherwise.
-   */
-  bool parseNoSceneWriting();
-  /**
-   * @brief Parse the verbosity level for logging from invocation arguments
-   */
-  void parseLoggingVerbosity();
-  /**
-   * @brief Parse the logging output mode from invocation arguments
-   * @return Translated parsed logging output mode. By default "std_out"
-   */
-  std::string parseLoggingOutputMode();
-  /**
    * @brief Parse the full wave noise specification.
    * @return True if full wave noise was setted, False otherwise.
    */
@@ -172,7 +154,8 @@ public:
   bool parseLas10();
   /**
    * @brief Parse the ZIP output specification
-   * @return True if ZIP output was requested, False otherwise.
+   * @return True if compressed LAS output (LAZ) was requested,
+   *  False otherwise.
    */
   bool parseZipOutput();
   /**
@@ -180,13 +163,7 @@ public:
    * @return Scale factor to be used by the LasSyncFileWriter
    */
   double parseLasScale();
-  /**
-   * @brief Parse an unzip request for given input and output path
-   * @param inputPath Where the input path will be stored
-   * @param outputPath Where the output path will be stored
-   * @return True if unzip was requested, False otherwise.
-   */
-  bool parseUnzip(std::string* inputPath, std::string* outputPath);
+  helios::filems::LasIntensitySettings parseLasIntensity();
   /**
    * @brief Parse the fixed incidence angle specification.
    * When fixed incidence angle is requested, incidence angle for all
@@ -265,16 +242,6 @@ public:
    *  on the same file with no concern for the channel
    */
   bool parseSplitByChannel();
-  /**
-   * @brief Parse whether the legacy energy model must be used (true) or not
-   *  (false).
-   * @return True if the legacy energy model must be used, false otherwise.
-   * @see EnergyModel
-   * @see BaseEnergyModel
-   * @see ImprovedEnervyModel
-   * @see ScanningDevice
-   */
-  bool parseLegacyEnergyModel();
 
 private:
   // *** PRIVATE ATTRIBUTES *** //

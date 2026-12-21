@@ -4,8 +4,6 @@
 #include <ITreeIterator.h>
 #include <IterableTreeNode.h>
 
-#include <boost/serialization/base_object.hpp>
-
 #include <deque>
 #include <iterator>
 
@@ -28,25 +26,7 @@ class BinaryTreeDepthIterator
   : public ITreeIterator<IterableTreeNode<IBinaryTreeNode>>
 {
 private:
-  // ***  SERIALIZATION  *** //
   // *********************** //
-  friend class boost::serialization::access;
-  /**
-   * @brief Serialize a BinaryTreeDepthIterator to a stream of bytes
-   * @tparam Archive Type of rendering
-   * @param ar Specific rendering for the stream of bytes
-   * @param version Version number for the BinaryTreeDepthIterator
-   */
-  template<class Archive>
-  void serialize(Archive& ar, const unsigned int version)
-  {
-    boost::serialization::base_object<
-      BinaryTreeDepthIterator<NodeType>,
-      ITreeIterator<IterableTreeNode<IBinaryTreeNode>>>();
-    ar& boost::serialization::base_object<
-      ITreeIterator<IterableTreeNode<IBinaryTreeNode>>>(*this);
-    ar & pendingNodes;
-  }
 
 protected:
   // ***  ATTRIBUTES  *** //

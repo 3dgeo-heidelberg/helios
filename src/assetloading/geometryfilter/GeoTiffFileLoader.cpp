@@ -1,22 +1,27 @@
 #include "GeoTiffFileLoader.h"
+#include <FileUtils.h>
 #include <Triangle.h>
 #include <Vertex.h>
-#include <boost/variant/get.hpp>
 #include <fstream>
-#include <logging.hpp>
+#include <logger_core.hpp>
 #include <ogrsf_frmts.h>
 #include <sstream>
-
+#include <variant>
 // ***  R U N  *** //
 // *************** //
 ScenePart*
 GeoTiffFileLoader::run()
 {
-  std::string const& filePathString =
-    boost::get<std::string const&>(params["filepath"]);
+  auto filePaths = FileUtils::handleFilePath(params, assetsDir);
+  if (filePaths.empty()) {
+    throw HeliosException(
+      "GeoTiffFileLoader could not resolve any file path from params.");
+  }
+  const std::string& filePathString = filePaths.front();
+
   std::stringstream ss;
   ss << "Reading 3D model from GeoTiff file '" << filePathString << "'...";
-  logging::INFO(ss.str());
+  LOG_INFO(ss.str());
   ss.str("");
 
   std::fstream file;
@@ -24,8 +29,12 @@ GeoTiffFileLoader::run()
 
   try {
     // Extract data from tiff file
-    file.open(filePathString, std::fstream::in);
-    tiff = (GDALDataset*)GDALOpen(filePathString.data(), GA_ReadOnly);
+    tiff =
+      static_cast<GDALDataset*>(GDALOpen(filePathString.c_str(), GA_ReadOnly));
+    if (!tiff) {
+      ss << "GDALOpen failed for file: " << filePathString << "\n";
+      throw HeliosException(ss.str());
+    }
 
     // Obtain coordinate reference system, layer, raster and envelope
     obtainCRS(tiff);
@@ -48,8 +57,8 @@ GeoTiffFileLoader::run()
     ss << "File (" << filePathString << ") could not be successfully read."
        << "\n\tException: " << e.what() << "\n"
        << "Aborting load attempt.";
-    logging::ERR(ss.str());
-    exit(1);
+    LOG_ERR(ss.str());
+    throw HeliosException(ss.str());
   }
 
   // Close tiff
@@ -76,7 +85,7 @@ GeoTiffFileLoader::obtainCRS(GDALDataset* tiff)
     ss << "WARNING (GeoTiffFileLoader.run):\n\t"
        << "No coordinate reference system was available.\n\t"
           "Using default one. ";
-    logging::WARN(ss.str());
+    LOG_WARN(ss.str());
   }
 }
 
@@ -113,12 +122,12 @@ GeoTiffFileLoader::obtainEnvelope(GDALDataset* tiff)
     if (layer->GetExtent(env, true) != OGRERR_NONE) {
       ss << "ERROR at GeoTiffFileLoader::run when "
          << "retrieving envelope from layer.";
-      logging::ERR(ss.str());
-      exit(1);
+      LOG_ERR(ss.str());
+      throw HeliosException(ss.str());
     }
     ss << "WARNING! Unexpected secenario at GeoTiffFileLoader when "
        << "obtaining envelope";
-    logging::WARN(ss.str());
+    LOG_WARN(ss.str());
   } else { // Envelope from GeoTransform
     double transform[6];
     tiff->GetGeoTransform(transform);
@@ -142,7 +151,7 @@ GeoTiffFileLoader::obtainEnvelope(GDALDataset* tiff)
        << "because a layer-based one was not found.\n"
        << "\t(x,y) boundaries go from (" << env->MinX << "," << env->MinY
        << ") to (" << env->MaxX << "," << env->MaxY << ")";
-    logging::INFO(ss.str());
+    LOG_INFO(ss.str());
     ss.str("");
   }
   minx = env->MinX;
@@ -158,7 +167,7 @@ GeoTiffFileLoader::obtainEnvelope(GDALDataset* tiff)
      << "\tenvelope dimensions " << width << " x " << height << "\n"
      << "\traster dimensions " << rasterWidth << " x " << rasterHeight << "\n"
      << "\tpixel dimension " << pixelWidth << " x " << pixelHeight;
-  logging::INFO(ss.str());
+  LOG_INFO(ss.str());
 }
 
 void
@@ -189,7 +198,7 @@ GeoTiffFileLoader::fillVertices()
         std::stringstream ss;
         ss << "Raster failure at GeoTiffFileLoader::filVertices\n\t"
            << "(" << x << ", " << y << ")" << std::endl;
-        logging::WARN(ss.str());
+        LOG_WARN(ss.str());
       }
       if (std::abs(z - nodata) < eps) {
         v = nullptr;

@@ -1,8 +1,9 @@
 #pragma once
 
-#include <boost/serialization/serialization.hpp>
+#include <cmath>
 #include <glm/glm.hpp>
 #include <iostream>
+#include <limits>
 #include <utility>
 
 /**
@@ -14,21 +15,7 @@
 class IntersectionHandlingResult
 {
 private:
-  // ***  SERIALIZATION  *** //
   // *********************** //
-  friend class boost::serialization::access;
-  /**
-   * @brief Serialize an IntersectionHandlingResult to a stream of bytes
-   * @tparam Archive Type of rendering
-   * @param ar Specific rendering for the stream of bytes
-   * @param version Version number for the intersection handling result
-   */
-  template<typename Archive>
-  void serialize(Archive& ar, const unsigned int version)
-  {
-    ar & intersectionPoint;
-    ar & canContinue;
-  }
 
 protected:
   // ***  ATTRIBUTES  *** //
@@ -38,6 +25,12 @@ protected:
    */
   glm::dvec3 intersectionPoint;
   bool canContinue;
+  /**
+   * @brief Incidence angle (radians) determined by the intersection
+   * handling, e.g., sampled from a leaf angle distribution. NaN if the
+   * handling does not determine it.
+   */
+  double incidenceAngle_rad;
 
 public:
   // ***  CONSTRUCTION  *** //
@@ -48,10 +41,13 @@ public:
    * @param canContinue Specify if the ray can continue after intersection
    * or not
    */
-  IntersectionHandlingResult(glm::dvec3 intersectionPoint = glm::dvec3(0, 0, 0),
-                             bool canContinue = false)
+  IntersectionHandlingResult(
+    glm::dvec3 intersectionPoint = glm::dvec3(0, 0, 0),
+    bool canContinue = false,
+    double incidenceAngle_rad = std::numeric_limits<double>::quiet_NaN())
     : intersectionPoint(std::move(intersectionPoint))
     , canContinue(canContinue)
+    , incidenceAngle_rad(incidenceAngle_rad)
   {
   }
 
@@ -67,6 +63,20 @@ public:
    * @return Intersection point
    */
   glm::dvec3 getIntersectionPoint() { return intersectionPoint; }
+  /**
+   * @brief Check whether the intersection handling determined the
+   * incidence angle
+   */
+  inline bool hasIncidenceAngle() const
+  {
+    return !std::isnan(incidenceAngle_rad);
+  }
+  /**
+   * @brief Obtain the incidence angle determined by the intersection
+   * handling (radians), NaN if none
+   * @see IntersectionHandlingResult::hasIncidenceAngle
+   */
+  inline double getIncidenceAngle_rad() const { return incidenceAngle_rad; }
 
   // ***  STREAM OPERATORS  *** //
   // ************************** //

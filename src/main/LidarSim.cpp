@@ -2,7 +2,7 @@
 
 #include <iostream>
 
-#include "logging.hpp"
+#include "logger_core.hpp"
 
 #include "Survey.h"
 #include "XmlSurveyLoader.h"
@@ -31,8 +31,6 @@ LidarSim::init(std::string surveyPath,
                bool splitByChannel,
                bool platformNoiseDisabled,
                bool legNoiseDisabled,
-               bool rebuildScene,
-               bool writeScene,
                bool lasOutput,
                bool las10,
                bool zipOutput,
@@ -43,7 +41,7 @@ LidarSim::init(std::string surveyPath,
                size_t kdtJobs,
                size_t kdtGeomJobs,
                size_t sahLossNodes,
-               bool const legacyEnergyModel)
+               filems::LasIntensitySettings intensity)
 {
   // Info about execution arguments
   std::stringstream ss;
@@ -65,8 +63,6 @@ LidarSim::init(std::string surveyPath,
      << "warehouseFactor: " << warehouseFactor << "\n"
      << "platformNoiseDisabled: " << platformNoiseDisabled << "\n"
      << "legNoiseDisabled: " << legNoiseDisabled << "\n"
-     << "rebuildScene: " << rebuildScene << "\n"
-     << "writeScene: " << writeScene << "\n"
      << "lasOutput: " << lasOutput << "\n"
      << "las10: " << las10 << "\n"
      << "fixedIncidenceAngle: " << fixedIncidenceAngle << "\n"
@@ -75,21 +71,16 @@ LidarSim::init(std::string surveyPath,
      << "kdtJobs: " << kdtJobs << "\n"
      << "kdtGeomJobs: " << kdtGeomJobs << "\n"
      << "sahLossNodes: " << sahLossNodes << std::endl;
-  logging::INFO(ss.str());
+  LOG_INFO(ss.str());
 
   // Load survey description from XML file:
   std::shared_ptr<XmlSurveyLoader> xmlreader =
-    std::make_shared<XmlSurveyLoader>(surveyPath, assetsPath, writeScene);
+    std::make_shared<XmlSurveyLoader>(surveyPath, assetsPath);
   xmlreader->sceneLoader.kdtFactoryType = kdtType;
   xmlreader->sceneLoader.kdtNumJobs = kdtJobs;
   xmlreader->sceneLoader.kdtGeomJobs = kdtGeomJobs;
   xmlreader->sceneLoader.kdtSAHLossNodes = sahLossNodes;
-  std::shared_ptr<Survey> survey =
-    xmlreader->load(legNoiseDisabled, rebuildScene);
-  if (survey == nullptr) {
-    logging::ERR("Failed to load survey!");
-    exit(-1);
-  }
+  std::shared_ptr<Survey> survey = xmlreader->load(legNoiseDisabled);
 
   // Configure scanner from input arguments
   survey->scanner->setWriteWaveform(writeWaveform);
@@ -100,8 +91,14 @@ LidarSim::init(std::string surveyPath,
   survey->scanner->setFixedIncidenceAngle(fixedIncidenceAngle);
 
   // Build main facade for File Management System, associated to the survey
-  std::shared_ptr<fms::FMSFacade> fms = fms::FMSFacadeFactory().buildFacade(
-    outputPath, lasScale, lasOutput, las10, zipOutput, splitByChannel, *survey);
+  std::shared_ptr<fms::FMSFacade> fms =
+    fms::FMSFacadeFactory(intensity).buildFacade(outputPath,
+                                                 lasScale,
+                                                 lasOutput,
+                                                 las10,
+                                                 zipOutput,
+                                                 splitByChannel,
+                                                 *survey);
 
   // Build thread pool for parallel computation
   /*
@@ -122,15 +119,16 @@ LidarSim::init(std::string surveyPath,
   // Build the survey playback simulation itself
   std::shared_ptr<SurveyPlayback> playback =
     std::make_shared<SurveyPlayback>(survey,
-                                     fms,
                                      parallelizationStrategy,
                                      pulseThreadPool,
                                      std::abs(chunkSize),
                                      gpsStartTime,
-                                     legacyEnergyModel);
+                                     true,
+                                     false,
+                                     fms);
 
   // Start simulation
-  logging::INFO("Running simulation...");
+  LOG_INFO("Running simulation...");
   TimeWatcher tw;
   tw.start();
   playback->start();
@@ -158,14 +156,11 @@ LidarSim::release(std::shared_ptr<SurveyPlayback> sp)
   sc->allMeasurements = nullptr;
   sc->allTrajectories = nullptr;
   sc->allMeasurementsMutex = nullptr;
-  sc->cycleMeasurements = nullptr;
-  sc->cycleTrajectories = nullptr;
-  sc->cycleMeasurementsMutex = nullptr;
   // Release file management system
   sc->fms = nullptr;
   sp->fms = nullptr;
   // Release main components
-  sc->platform->scene = nullptr;
+  sp->mSurvey->scene = nullptr;
   sc->platform = nullptr;
   sp->mSurvey->scanner = nullptr;
   sp->mSurvey = nullptr;

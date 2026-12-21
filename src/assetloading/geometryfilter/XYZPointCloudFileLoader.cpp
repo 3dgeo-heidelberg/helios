@@ -2,7 +2,7 @@
 #include <assetloading/geometryfilter/SparseVoxelGrid.h>
 #include <assetloading/geometryfilter/XYZPointCloudFileLoader.h>
 
-#include <logging.hpp>
+#include <logger_core.hpp>
 #include <util/FileUtils.h>
 #include <util/HeliosException.h>
 
@@ -13,11 +13,11 @@
 
 #include <boost/algorithm/string.hpp>
 #include <boost/lexical_cast.hpp>
-#include <boost/variant/get.hpp>
+#include <variant>
 
-#include <boost/filesystem.hpp>
+#include <filesystem>
 #include <glm/glm.hpp>
-namespace fs = boost::filesystem;
+namespace fs = std::filesystem;
 
 // ***  R U N  *** //
 // *************** //
@@ -29,19 +29,19 @@ XYZPointCloudFileLoader::run()
     FileUtils::handleFilePath(params, assetsDir);
 
   // Read separator
-  std::string const& pSep = boost::get<std::string const&>(params["separator"]);
+  std::string const& pSep = std::get<std::string>(params["separator"]);
   if (!pSep.empty())
     separator = pSep;
 
   // Read voxel size
-  double pVoxelSize = boost::get<double>(params["voxelSize"]);
+  double pVoxelSize = std::get<double>(params["voxelSize"]);
   if (pVoxelSize != 0)
     voxelSize = pVoxelSize;
 
   // Read max color value
   maxColorValue = 255.0;
   if (params.find("maxColorValue") != params.end()) {
-    double pMaxCol = boost::get<double>(params["maxColorValue"]);
+    double pMaxCol = std::get<double>(params["maxColorValue"]);
     if (pMaxCol != 0) {
       maxColorValue = pMaxCol;
     }
@@ -49,7 +49,7 @@ XYZPointCloudFileLoader::run()
 
   // Default normal
   if (params.find("defaultNormal") != params.end()) {
-    defaultNormal = boost::get<glm::dvec3>(params["defaultNormal"]);
+    defaultNormal = std::get<glm::dvec3>(params["defaultNormal"]);
     defaultNormal = glm::normalize(defaultNormal);
     assignDefaultNormal = true;
   }
@@ -59,8 +59,8 @@ XYZPointCloudFileLoader::run()
     if (!fs::exists(fs::path(filePath))) { // Error : file not found
       std::stringstream ss;
       ss << "File not found: " << filePath << std::endl;
-      logging::ERR(ss.str());
-      exit(1);
+      LOG_ERR(ss.str());
+      throw HeliosException(ss.str());
     }
     lastNumVoxels = primsOut->mPrimitives.size();
     parse(filePath);
@@ -76,29 +76,26 @@ XYZPointCloudFileLoader::run()
 void
 XYZPointCloudFileLoader::parse(std::string const& filePath)
 {
-  logging::INFO("Reading point cloud from XYZ file " + filePath + " ...");
+  LOG_INFO("Reading point cloud from XYZ file " + filePath + " ...");
 
   // Initialize counters
   unsafeNormalEstimations = 0;
   discardedPointsByNormal = 0;
 
   // Material
-  logging::INFO("Adding default material");
+  LOG_INFO("Adding default material");
   Material mat;
-  // Legacy default material commented below
-  /*mat.useVertexColors = true;
-  mat.isGround = true;*/
-  materials.insert(materials.end(),
-                   std::pair<std::string, Material>(mat.name, mat));
+  materials[mat.name] = std::make_shared<Material>(mat);
 
   // Open file input stream
   std::ifstream ifs;
   try {
     ifs = std::ifstream(filePath, std::ifstream::binary);
   } catch (std::exception& e) {
-    logging::ERR("Failed to open xyz point cloud file: " + filePath +
-                 "\nEXCEPTION: " + e.what());
-    exit(-1);
+    LOG_ERR("Failed to open xyz point cloud file: " + filePath +
+            "\nEXCEPTION: " + e.what());
+    throw HeliosException("Failed to open xyz point cloud file: " + filePath +
+                          "\nEXCEPTION: " + e.what());
   }
 
   // First pass
@@ -131,7 +128,7 @@ XYZPointCloudFileLoader::parse(std::string const& filePath)
     ss << "\t" << discardedPointsByNormal << " points have a non valid "
        << "normal";
   }
-  logging::INFO(ss.str());
+  LOG_INFO(ss.str());
   ss.str("");
 }
 
@@ -160,32 +157,29 @@ XYZPointCloudFileLoader::firstPass(std::string const& filePathString,
       boost::split(lineParts, line, boost::is_any_of(separator));
       // ########## BEGIN Read vertex position ##########
       unsigned int size = lineParts.size();
-      if (size >= 3) {
-        x = std::strtod(lineParts[0].c_str(), nullptr);
-        y = std::strtod(lineParts[1].c_str(), nullptr);
-        z = std::strtod(lineParts[2].c_str(), nullptr);
-        if (x < minX)
-          minX = x;
-        if (x > maxX)
-          maxX = x;
-        if (y < minY)
-          minY = y;
-        if (y > maxY)
-          maxY = y;
-        if (z < minZ)
-          minZ = z;
-        if (z > maxZ)
-          maxZ = z;
-        n++;
-      } else {
-        std::stringstream ss;
-        ss << "XYZPointCloudFileLoader ERROR:\n"
-           << "\tRecord/row with no (x,y,z) has been found.";
-        logging::ERR(ss.str());
+      if (size < 3) {
         throw HeliosException(
-          "Exception at XYZPointCloudFileLoader::firstPass\n"
-          "\tRecord with no (x,y,z)");
+          "Exception in XYZPointCloudFileLoader::firstPass: "
+          "Reading process failed. The problem might be due to a "
+          "separator mismatch. The separator used is '" +
+          separator + "'.");
       }
+      x = std::strtod(lineParts[0].c_str(), nullptr);
+      y = std::strtod(lineParts[1].c_str(), nullptr);
+      z = std::strtod(lineParts[2].c_str(), nullptr);
+      if (x < minX)
+        minX = x;
+      if (x > maxX)
+        maxX = x;
+      if (y < minY)
+        minY = y;
+      if (y > maxY)
+        maxY = y;
+      if (z < minZ)
+        minZ = z;
+      if (z > maxZ)
+        maxZ = z;
+      n++;
     }
 
     // Compute number of necessary batches
@@ -193,12 +187,12 @@ XYZPointCloudFileLoader::firstPass(std::string const& filePathString,
 
     // Restore file cursor position to beginning
     restartInputFileStream(ifs);
-  } catch (std::exception& e) {
+  } catch (const HeliosException& e) {
     std::stringstream ss;
     ss << "Failed to read xyz point cloud file \"" << filePathString
        << "\"\nEXCEPTION: " << e.what();
-    logging::ERR(ss.str());
-    exit(-1);
+    LOG_ERR(ss.str());
+    throw;
   }
 }
 
@@ -288,7 +282,7 @@ XYZPointCloudFileLoader::prepareVoxelsGrid(int& estimateNormals,
 
   // Instantiate voxel grid
   if (params.find("sparse") != params.end() &&
-      !boost::get<bool>(params["sparse"])) { // Dense voxel grid
+      !std::get<bool>(params["sparse"])) { // Dense voxel grid
     voxelGrid = new DenseVoxelGrid(maxNVoxels);
   } else { // Sparse voxel grid (default)
     voxelGrid = new SparseVoxelGrid(maxNVoxels);
@@ -297,7 +291,7 @@ XYZPointCloudFileLoader::prepareVoxelsGrid(int& estimateNormals,
   // Check if voxel grid needs normal estimation or not
   estimateNormals = 0;
   if (params.find("estimateNormals") != params.end()) {
-    estimateNormals = boost::get<int>(params["estimateNormals"]);
+    estimateNormals = std::get<int>(params["estimateNormals"]);
   }
 }
 
@@ -315,17 +309,17 @@ XYZPointCloudFileLoader::fillVoxelsGrid(std::ifstream& ifs,
   std::size_t normalYIndex = 4;
   std::size_t normalZIndex = 5;
   if (params.find("rgbRIndex") != params.end()) {
-    rgbRIndex = (std::size_t)boost::get<int>(params["rgbRIndex"]);
-    rgbGIndex = (std::size_t)boost::get<int>(params["rgbGIndex"]);
-    rgbBIndex = (std::size_t)boost::get<int>(params["rgbBIndex"]);
+    rgbRIndex = (std::size_t)std::get<int>(params["rgbRIndex"]);
+    rgbGIndex = (std::size_t)std::get<int>(params["rgbGIndex"]);
+    rgbBIndex = (std::size_t)std::get<int>(params["rgbBIndex"]);
   }
   if (params.find("normalXIndex") != params.end()) {
-    normalXIndex = (std::size_t)boost::get<int>(params["normalXIndex"]);
-    normalYIndex = (std::size_t)boost::get<int>(params["normalYIndex"]);
-    normalZIndex = (std::size_t)boost::get<int>(params["normalZIndex"]);
+    normalXIndex = (std::size_t)std::get<int>(params["normalXIndex"]);
+    normalYIndex = (std::size_t)std::get<int>(params["normalYIndex"]);
+    normalZIndex = (std::size_t)std::get<int>(params["normalZIndex"]);
   }
   if (params.find("snapNeighborNormal") != params.end()) {
-    snapNeighborNormal = boost::get<bool>(params["snapNeighborNormal"]);
+    snapNeighborNormal = std::get<bool>(params["snapNeighborNormal"]);
   }
 
   // Fill voxel grid
@@ -386,7 +380,7 @@ XYZPointCloudFileLoader::fillVoxelsGrid(std::ifstream& ifs,
     ss << "Failed to read (2nd pass, fillVoxelsGrid) xyz point cloud"
           "file \""
        << filePathString << "\"\nEXCEPTION: " << e.what();
-    logging::ERR(ss.str());
+    LOG_ERR(ss.str());
   }
 }
 
@@ -489,7 +483,7 @@ XYZPointCloudFileLoader::warnAboutPotentialErrors(
     std::stringstream ss;
     ss << "Non unitary normals were found in point cloud loaded from "
        << "file:\n\t\"" << filePathString << "\"";
-    logging::WARN(ss.str());
+    LOG_WARN(ss.str());
   }
 }
 
@@ -525,7 +519,7 @@ XYZPointCloudFileLoader::postProcess(std::string const& matName,
        << voxelPopulationThreshold << " points)\n"
        << "Computation might be to slow or even run out of memory.\n"
        << "Please, consider reducing voxel size.";
-    logging::WARN(ss.str());
+    LOG_WARN(ss.str());
   }
 }
 
@@ -570,8 +564,8 @@ XYZPointCloudFileLoader::estimateNormals(std::ifstream& ifs)
     ss << "Failed to read (estimate normals) xyz point cloud file \n"
           "EXCEPTION: "
        << e.what();
-    logging::ERR(ss.str());
-    exit(-1);
+    LOG_ERR(ss.str());
+    throw HeliosException(ss.str());
   }
 
   // Estimate normals
@@ -643,8 +637,8 @@ XYZPointCloudFileLoader::estimateNormalsBatch(std::ifstream& ifs)
       ss << "Failed to read (estimate normals batch) xyz point cloud"
             "file \nEXCEPTION: "
          << e.what();
-      logging::ERR(ss.str());
-      exit(-1);
+      LOG_ERR(ss.str());
+      throw HeliosException(ss.str());
     }
 
     // Estimate normals for current batch

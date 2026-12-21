@@ -1,7 +1,5 @@
 #pragma once
 
-#include <boost/serialization/access.hpp>
-
 /**
  * @author Alberto M. Esmoris Pena
  * @version 1.0
@@ -14,21 +12,7 @@ template<typename NodeType>
 class IterableTreeNode
 {
 private:
-  // ***  SERIALIZATION  *** //
   // *********************** //
-  friend class boost::serialization::access;
-  /**
-   * @brief Serialize a IterableTreeNode to a stream of bytes
-   * @tparam Archive Type of rendering
-   * @param ar Specific rendering for the stream of bytes
-   * @param version Version number for the IterableTreeNode
-   */
-  template<class Archive>
-  void serialize(Archive& ar, const unsigned int version)
-  {
-    ar & node;
-    ar & depth;
-  }
 
 protected:
   // ***  ATTRIBUTES  *** //

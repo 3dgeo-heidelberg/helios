@@ -33,10 +33,10 @@ jobs:
         shell: bash -l {0}
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
 
       - name: Create constructor dev environment
-        uses: conda-incubator/setup-miniconda@v4
+        uses: conda-incubator/setup-miniconda@v4.1.0
         with:
           conda-remove-defaults: true
           channels: conda-forge
@@ -59,7 +59,7 @@ jobs:
           constructor . --output-dir dist --verbose
 
       - name: Upload installer
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: installer-${{ matrix.platform }}
           path: dist/*
@@ -88,7 +88,7 @@ jobs:
 
     steps:
       - name: Download installer
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@v8.0.2
         with:
           name: installer-${{ matrix.platform }}
           path: dist
@@ -98,7 +98,7 @@ jobs:
           echo "INSTALLER=$(ls ./dist)" >> $GITHUB_ENV
 
       - name: Install Helios through installer
-        uses: conda-incubator/setup-miniconda@v4
+        uses: conda-incubator/setup-miniconda@v4.1.0
         with:
           conda-remove-defaults: true
           channels: conda-forge
@@ -108,8 +108,7 @@ jobs:
 
       - name: Ensure that the package is working (rudimentary)
         run: |
-          helios --version
-          python -c "import pyhelios; print(pyhelios.__version__)"
+          python -c "import helios"
 
   checksums:
     name: Calculate checksums
@@ -118,7 +117,7 @@ jobs:
 
     steps:
       - name: Download all installers
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@v8.0.2
         with:
           pattern: installer-*
           path: dist
@@ -128,7 +127,7 @@ jobs:
           sha256sum $(find ./dist -type f) > checksums.txt
 
       - name: Upload checksums
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: checksums
           path: checksums.txt

@@ -5,7 +5,7 @@ class Primitive;
 class AABB;
 class WavefrontObj;
 
-#include <LadLut.h>
+#include <LeafAngleDistribution.h>
 #include <Vertex.h>
 #include <maths/Rotation.h>
 
@@ -20,32 +20,7 @@ class WavefrontObj;
  */
 class ScenePart
 {
-  // ***  SERIALIZATION  *** //
   // *********************** //
-  friend class boost::serialization::access;
-  /**
-   * @brief Serialize a ScenePart to a stream of bytes
-   * @tparam Archive Type of rendering
-   * @param ar Specific rendering for the stream of bytes
-   * @param version Version number for the ScenePart
-   */
-  template<class Archive>
-  void serialize(Archive& ar, const unsigned int version)
-  {
-    ar & mPrimitives;
-    ar & centroid;
-    ar & bound;
-    ar & mId;
-    ar & subpartLimit;
-    ar & onRayIntersectionMode;
-    ar & onRayIntersectionArgument;
-    ar & randomShift;
-    ar & ladlut;
-    ar & mOrigin;
-    ar & mRotation;
-    ar & mScale;
-    ar & forceOnGround;
-  }
 
 public:
   // ***  TYPE ENUM  *** //
@@ -124,9 +99,10 @@ public:
   bool randomShift = false;
 
   /**
-   * @brief Look-up table for leaf angle distribution
+   * @brief Leaf angle distribution for transmittive detailed voxels.
+   * If nullptr, the default distribution (spherical) is used.
    */
-  std::shared_ptr<LadLut> ladlut = nullptr;
+  std::shared_ptr<LeafAngleDistribution const> lad = nullptr;
 
   /**
    * @brief Specify the origin for the scene part
@@ -190,7 +166,9 @@ public:
     : primitiveType(PrimitiveType::NONE)
   {
   }
-  ScenePart(ScenePart const& sp, bool const shallowPrimitives = false);
+  ScenePart(ScenePart const& sp,
+            bool const shallowPrimitives = false,
+            bool const resetVerticesToCanonicalPosition = true);
   virtual ~ScenePart() {}
 
   // ***  COPY / MOVE OPERATORS  *** //
@@ -370,13 +348,10 @@ public:
    *  The transformations are typically specified through assetloading
    *  filters.
    * @param sp The ScenePart whose transformations must be computed.
-   * @param holistic Whether to use an holistic approach for all the vertices
-   *  (e.g., for points loaded from point clouds as input).
    * @see XmlSceneLoader
    * @see XmlSceneLoader::digestScenePart
    * @see SwapOnRepeatHandler
    * @see SimulationPlayer
    */
-  static void computeTransformations(std::shared_ptr<ScenePart> sp,
-                                     bool const holistic = false);
+  static void computeTransformations(std::shared_ptr<ScenePart> sp);
 };

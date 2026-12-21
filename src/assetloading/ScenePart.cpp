@@ -6,11 +6,13 @@
 #include <ScenePart.h>
 #include <Triangle.h>
 #include <WavefrontObj.h>
-#include <util/logger/logging.hpp>
+#include <util/logger/logger_core.hpp>
 
 // ***  CONSTRUCTION / DESTRUCTION  *** //
 // ************************************ //
-ScenePart::ScenePart(ScenePart const& sp, bool const shallowPrimitives)
+ScenePart::ScenePart(ScenePart const& sp,
+                     bool const shallowPrimitives,
+                     bool const resetVerticesToCanonicalPosition)
 {
   this->centroid = sp.centroid;
   this->bound = sp.bound;
@@ -26,6 +28,7 @@ ScenePart::ScenePart(ScenePart const& sp, bool const shallowPrimitives)
   this->mEnv = nullptr; // TODO Copy this too
 
   this->primitiveType = sp.primitiveType;
+  this->subpartLimit = sp.subpartLimit;
   this->mPrimitives = std::vector<Primitive*>(0);
   Primitive* p;
 
@@ -33,15 +36,23 @@ ScenePart::ScenePart(ScenePart const& sp, bool const shallowPrimitives)
     for (size_t i = 0; i < sp.mPrimitives.size(); ++i) {
       this->mPrimitives.push_back(sp.mPrimitives[i]);
     }
-  } else {
-    for (size_t i = 0; i < sp.mPrimitives.size(); ++i) {
-      p = sp.mPrimitives[i]->clone();
-      p->part = sp.mPrimitives[i]->part;
-      this->mPrimitives.push_back(p);
-    }
+    return;
   }
+  for (Primitive* src : sp.mPrimitives) {
+    Primitive* p = src->clone();
+    if (resetVerticesToCanonicalPosition) {
+      Vertex* v = p->getVertices();
+      for (std::size_t i = 0; i < p->getNumVertices(); ++i) {
 
-  this->subpartLimit = sp.subpartLimit;
+        v[i].reset_to_canonical_position();
+      }
+      p->update();
+    }
+
+    p->part = nullptr;
+
+    this->mPrimitives.push_back(p);
+  }
 }
 
 // ***  COPY / MOVE OPERATORS  *** //
@@ -83,18 +94,25 @@ ScenePart::addObj(WavefrontObj* obj)
 {
   std::stringstream ss;
   ss << "Adding primitive to Scenepart ...";
-  logging::DEBUG(ss.str());
+  LOG_DEBUG(ss.str());
   ss.str("");
   size_t oldNumPrimitives = mPrimitives.size();
 
-  Primitive* p;
   for (size_t i = 0; i < obj->primitives.size(); i++) {
-    p = obj->primitives[i]->clone();
+    Primitive* origP = obj->primitives[i];
+    if (origP == nullptr)
+      continue;
+    Primitive* p = origP->clone();
+    // Restore the original material shared_ptr so all triangles
+    // loaded from the OBJ that reference the same material name will
+    // share the same Material instance.
+    if (origP->material != nullptr)
+      p->material = origP->material;
     mPrimitives.push_back(p);
   }
 
   ss << "# new primitives added: " << mPrimitives.size() - oldNumPrimitives;
-  logging::DEBUG(ss.str());
+  LOG_DEBUG(ss.str());
 }
 
 std::vector<Vertex*>
@@ -162,7 +180,7 @@ ScenePart::splitSubparts()
     std::stringstream ss;
     ss << "Could not update subpart ID from \"" << mId << "\".\n "
        << "Thus, splitting subparts is aborted";
-    logging::WARN(ss.str());
+    LOG_WARN(ss.str());
     return false;
   }
 
@@ -172,10 +190,7 @@ ScenePart::splitSubparts()
     newPart->onRayIntersectionMode = onRayIntersectionMode;
     newPart->onRayIntersectionArgument = onRayIntersectionArgument;
     newPart->randomShift = randomShift;
-    if (ladlut == nullptr)
-      newPart->ladlut = nullptr;
-    else
-      newPart->ladlut = std::make_shared<LadLut>(*ladlut);
+    newPart->lad = lad; // Immutable, so it can be shared
     newPart->mOrigin = mOrigin;
     newPart->mRotation = mRotation;
     newPart->mScale = mScale;
@@ -252,20 +267,12 @@ ScenePart::computeCentroid(bool const computeBound)
 }
 
 void
-ScenePart::computeTransformations(std::shared_ptr<ScenePart> sp,
-                                  bool const holistic)
+ScenePart::computeTransformations(std::shared_ptr<ScenePart> sp)
 {
   // For all primitives, set reference to their scene part and transform:
   for (Primitive* p : sp->mPrimitives) {
     p->part = sp;
     p->rotate(sp->mRotation);
-    if (holistic) {
-      for (size_t i = 0; i < p->getNumVertices(); i++) {
-        p->getVertices()[i].pos.x *= sp->mScale;
-        p->getVertices()[i].pos.y *= sp->mScale;
-        p->getVertices()[i].pos.z *= sp->mScale;
-      }
-    }
     p->scale(sp->mScale);
     p->translate(sp->mOrigin);
   }

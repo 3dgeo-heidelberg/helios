@@ -35,30 +35,21 @@ public:
                                         glm::dvec3 const offset = glm::dvec3(0,
                                                                              0,
                                                                              0),
-                                        double const minIntensity = 0.0,
-                                        double const deltaIntensity = 1000000.0,
+                                        LasIntensitySettings intensity = {},
+                                        bool const writeHitObjectClass = false,
                                         bool const createWriter = true)
-    : LasSyncFileWriter<Measurement const&, glm::dvec3 const&>(path,
-                                                               compress,
-                                                               scaleFactor,
-                                                               offset,
-                                                               minIntensity,
-                                                               deltaIntensity,
-                                                               createWriter)
+    : LasSyncFileWriter<Measurement const&, glm::dvec3 const&>(
+        path,
+        compress,
+        scaleFactor,
+        offset,
+        intensity,
+        writeHitObjectClass,
+        createWriter)
   {
-    // Write strategy
-    this->writeStrategy =
-      std::make_shared<LasMeasurementWriteStrategy>(*lw,
-                                                    lws.lp,
-                                                    lws.scaleFactorInverse,
-                                                    lws.offset,
-                                                    lws.minIntensity,
-                                                    lws.maxIntensity,
-                                                    lws.intensityCoefficient,
-                                                    lws.ewAttrStart,
-                                                    lws.fwiAttrStart,
-                                                    lws.hoiAttrStart,
-                                                    lws.ampAttrStart);
+    if (createWriter)
+      this->writeStrategy =
+        std::make_shared<LasMeasurementWriteStrategy>(*lw, lws);
   }
 
   virtual ~LasSyncFileMeasurementWriter()

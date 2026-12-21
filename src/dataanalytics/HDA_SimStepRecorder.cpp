@@ -10,9 +10,9 @@
 #include <scanner/ScannerHead.h>
 #include <scanner/WarehouseScanningPulseProcess.h>
 #include <util/HeliosException.h>
-#include <util/logger/logging.hpp>
+#include <util/logger/logger_core.hpp>
 
-#include <boost/filesystem.hpp>
+#include <filesystem>
 #include <glm/glm.hpp>
 
 #include <sstream>
@@ -271,7 +271,7 @@ HDA_SimStepRecorder::recordPlatformMount()
        << "platform's absolute mount attitude:\n"
        << hex.what() << "\n"
        << "Recording " << roll << " value instead.";
-    logging::WARN(ss.str());
+    LOG_WARN(ss.str());
   }
   platformMountRoll->push(roll);
   platformMountPitch->push(pitch);
@@ -394,7 +394,7 @@ HDA_SimStepRecorder::recordStochastic()
   size_t const N_SAMPLES = 1000000;
   double const ERR_BASE = 1000; // Distance without error
   double err;
-  FullWaveformPulseRunnable fwpr(sp->getScanner(), fakePulse);
+  FullWaveformPulseRunnable fwpr(sp->getScanner(), sp->getScene(), fakePulse);
   fwpr.detector = s.getDetector();
   for (size_t i = 0; i < N_SAMPLES; ++i) {
     err = ERR_BASE;

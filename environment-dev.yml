@@ -4,16 +4,27 @@ channels:
 dependencies:
   # These are the dependencies that are also formulated on the feedstock
   - armadillo
+  - backports.strenum
+  - cereal
+  - click
+  - clickqt-utils
+  - click-option-group
   - blas
   - glm
   - importlib_resources
   - lapack
-  - lastools >=2.0.4
-  - libboost-python-devel
+  - laspy
+  - lastools >=2.0.4, <2000
   - libboost-devel
   - libgdal
   - matplotlib-base
+  - numpydantic
+  - pint
   - pip
+  - pyyaml
+  - pybind11
+  - pydantic
+  - jsonschema
   - python
   - scikit-build-core
   - setuptools_scm
@@ -22,6 +33,8 @@ dependencies:
   - zlib
   # These are additional ones only used in development builds
   - pcl
+  # These dependency are used in the example notebooks provided
+  - rasterio
   # The following packages are not dependencies, but required
   # for development workflows e.g. local testing
   - doxygen
@@ -31,5 +44,9 @@ dependencies:
   - pandas
   - scipy
   - pooch
+  - tqdm
   - ninja
   - pytest-cov
+  - catch2
+  - benchmark
+  - vedo

@@ -1,12 +1,8 @@
 #include <FileUtils.h>
-#include <boost/archive/binary_iarchive.hpp>
-#include <boost/archive/binary_oarchive.hpp>
-#include <boost/filesystem.hpp>
-#include <boost/iostreams/filter/zlib.hpp>
-#include <boost/iostreams/filtering_stream.hpp>
 #include <boost/regex.hpp>
-#include <logging.hpp>
-namespace fs = boost::filesystem;
+#include <filesystem>
+#include <logger_core.hpp>
+namespace fs = std::filesystem;
 
 char const FileUtils::pathSeparator =
 #ifdef _WIN32
@@ -34,15 +30,16 @@ FileUtils::handleFilePath(std::map<std::string, ObjectT>& params,
   bool extendedFilePath = false;
 
   try {
-    path = boost::get<std::string>(params["efilepath"]);
+    path = std::get<std::string>(params["efilepath"]);
     extendedFilePath = true;
   } catch (std::exception& e) {
     try {
-      path = boost::get<std::string>(params["filepath"]);
+      path = std::get<std::string>(params["filepath"]);
     } catch (std::exception& e2) {
       std::stringstream ss;
       ss << "No filepath was provided.\nEXCEPTION: " << e2.what();
-      logging::ERR(ss.str());
+      LOG_ERR(ss.str());
+      throw HeliosException(ss.str());
     }
   }
 
@@ -55,13 +52,21 @@ FileUtils::handleFilePath(std::map<std::string, ObjectT>& params,
   } else {
     if (!fs::path(path).is_relative()) {
       paths.push_back(path);
-    }
-    for (auto assetPath : assetsDir) {
-      if (fs::exists(fs::path(assetPath) / path)) {
-        paths.push_back((fs::path(assetPath) / path).string());
-        break;
+    } else {
+      for (auto assetPath : assetsDir) {
+        if (fs::exists(fs::path(assetPath) / path)) {
+          paths.push_back((fs::path(assetPath) / path).string());
+          break;
+        }
       }
     }
+  }
+  if (paths.empty()) {
+    std::stringstream ss;
+    ss << "Could not resolve file path: '" << path << "'. "
+       << "Please check the assetsDir, filepath or efilepath.";
+    LOG_ERR(ss.str());
+    throw HeliosException(ss.str());
   }
 
   return paths;
@@ -96,43 +101,10 @@ FileUtils::getFilesByExpression(std::string const pathExpression)
     ss << "Warning: No matching files were found "
           "in efilepath directory. "
           "Check regular expression.";
-    logging::WARN(ss.str());
+    LOG_WARN(ss.str());
   }
 
   return filePaths;
-}
-
-void
-FileUtils::unzipFile(std::string const inputPath, std::string const outputPath)
-{
-  std::string str = "START";
-  std::ifstream ifs;
-  std::ofstream ofs;
-  int compressionMode = // Must match the one used by ZipSyncFileWriter
-    boost::iostreams::zlib::best_compression;
-
-  try {
-    // Prepare input stream
-    ifs.open(inputPath, std::ios_base::in | std::ios_base::binary);
-    boost::iostreams::filtering_istream compressedIn;
-    boost::iostreams::zlib_params zp(compressionMode);
-    compressedIn.push(boost::iostreams::zlib_decompressor(zp));
-    compressedIn.push(ifs);
-    boost::archive::binary_iarchive ia(compressedIn);
-
-    // Prepare output stream
-    ofs.open(outputPath, std::ios_base::out);
-
-    // Decompress
-    while (str.length() > 0) {
-      ia >> str;
-      ofs << str;
-    }
-  } catch (std::exception& e) {
-    std::stringstream ss;
-    ss << "FileUtils::unzipFile EXCEPTION:\n\t" << e.what();
-    logging::WARN(ss.str());
-  }
 }
 
 void

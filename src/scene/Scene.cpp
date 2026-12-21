@@ -1,9 +1,7 @@
-// #include <iostream>
-#include "logging.hpp"
+#include <logger_core.hpp>
 
 #include <KDTreeRaycaster.h>
 #include <Scene.h>
-#include <SerialIO.h>
 #include <TimeWatcher.h>
 #include <UniformNoiseSource.h>
 #include <surfaceinspector/maths/Plane.hpp>
@@ -12,6 +10,7 @@
 #include <glm/glm.hpp>
 #include <glm/gtx/string_cast.hpp>
 
+#include <algorithm>
 #include <chrono>
 #include <fstream>
 #include <unordered_set>
@@ -36,32 +35,50 @@ Scene::Scene(Scene& s)
     this->bbox_crs = nullptr;
   else
     this->bbox_crs = std::shared_ptr<AABB>((AABB*)s.bbox_crs->clone());
-  std::set<ScenePart*> _parts; // Pointer to each ScenePart, no repeats
-  std::vector<Primitive*> nonPartPrimitives; // Primitives without ScenePart
-  ScenePart* _sp;
-  Primitive* _p;
-  for (size_t i = 0; i < s.primitives.size(); i++) { // Fill parts
-    _p = s.primitives[i];
-    _sp = _p->part.get();
-    if (_sp != nullptr)
-      _parts.insert(_sp); // Primitive with part
-    else
-      nonPartPrimitives.push_back(_p); // Primitive with no part
-  }
-  for (ScenePart* sp : _parts) { // Handle primitives associated with ScenePart
-    std::shared_ptr<ScenePart> spc = std::make_shared<ScenePart>(*sp);
-    for (Primitive* p : spc->mPrimitives) {
-      p->part = spc;
-      this->primitives.push_back(p);
+
+  // Non-finalized scenes can have parts but no primitives yet.
+  // Preserve these parts so a copied scene can still be finalized later.
+  if (s.primitives.empty() && !s.parts.empty()) {
+    for (std::shared_ptr<ScenePart> const& part : s.parts) {
+      if (part == nullptr)
+        continue;
+      std::shared_ptr<ScenePart> partCopy = std::make_shared<ScenePart>(*part);
+      for (Primitive* p : partCopy->mPrimitives) {
+        p->part = partCopy;
+      }
+      this->parts.push_back(partCopy);
     }
-  }
-  for (Primitive* p : nonPartPrimitives) { // Handle primitives with no part
-    this->primitives.push_back(p->clone());
+  } else {
+    std::set<ScenePart*> _parts; // Pointer to each ScenePart, no repeats
+    std::vector<Primitive*> nonPartPrimitives; // Primitives without ScenePart
+    ScenePart* _sp;
+    Primitive* _p;
+    for (size_t i = 0; i < s.primitives.size(); i++) { // Fill parts
+      _p = s.primitives[i];
+      _sp = _p->part.get();
+      if (_sp != nullptr)
+        _parts.insert(_sp); // Primitive with part
+      else
+        nonPartPrimitives.push_back(_p); // Primitive with no part
+    }
+    for (ScenePart* sp :
+         _parts) { // Handle primitives associated with ScenePart
+      std::shared_ptr<ScenePart> spc =
+        std::make_shared<ScenePart>(*sp, false, false);
+      for (Primitive* p : spc->mPrimitives) {
+        p->part = spc;
+        this->primitives.push_back(p);
+      }
+    }
+    for (Primitive* p : nonPartPrimitives) { // Handle primitives with no part
+      this->primitives.push_back(p->clone());
+    }
+
+    registerParts();
   }
 
-  registerParts();
   this->kdgf = s.kdgf;
-  if (s.parts.empty()) {
+  if (parts.empty() || primitives.empty()) {
     kdgrove = nullptr;
   } else {
     buildKDGrove(true);
@@ -85,7 +102,7 @@ Scene::finalizeLoading(bool const safe)
   // Report number of primitives in the scene
   std::ostringstream s;
   s << "Total # of primitives in scene: " << primitives.size() << "\n";
-  logging::DEBUG(s.str());
+  LOG_DEBUG(s.str());
   if (primitives.size() == 0)
     return false;
 
@@ -105,14 +122,17 @@ Scene::finalizeLoading(bool const safe)
   ss << "CRS bounding box (by vertices): " << this->bbox_crs->toString()
      << "\nShift: " << glm::to_string(diff)
      << "\n# vertices to translate: " << numVertices;
-  logging::INFO(ss.str());
+  LOG_INFO(ss.str());
   ss.str("");
 
   // Iterate over the primitives and translate each vertex:
   for (Primitive* p : primitives) {
     Vertex* v = p->getVertices();
     for (std::size_t i = 0; i < p->getNumVertices(); i++) {
-      v[i].pos = v[i].pos - diff;
+      if (!v[i].posOrigin.has_value()) {
+        v[i].posOrigin = v[i].pos;
+      }
+      v[i].pos = *v[i].posOrigin - diff;
     }
     p->update();
   }
@@ -121,7 +141,7 @@ Scene::finalizeLoading(bool const safe)
   this->bbox = AABB::getForPrimitives(primitives);
 
   ss << "Actual bounding box (by vertices): " << this->bbox->toString();
-  logging::INFO(ss.str());
+  LOG_INFO(ss.str());
   ss.str("");
 
   // ################ END Shift primitives to originWaypoint ##################
@@ -176,7 +196,7 @@ Scene::getGroundPointAt(glm::dvec3 point)
     ss << "\n\torigin = (" << origin.x << ", " << origin.y << ", " << origin.z
        << ");\n\tdir = (" << dir.x << ", " << dir.y << ", " << dir.z << ");"
        << std::endl;
-    logging::DEBUG(ss.str());
+    LOG_DEBUG(ss.str());
     return {};
   }
 
@@ -200,7 +220,7 @@ Scene::getIntersection(std::vector<double> const& tMinMax,
                        bool const groundOnly) const
 {
   if (tMinMax.empty()) {
-    logging::DEBUG("tMinMax is empty");
+    LOG_DEBUG("tMinMax is empty");
 #if DATA_ANALYTICS >= 2
     HDA_GV.incrementNonIntersectiveSubraysDueToNullTimeCount();
 #endif
@@ -218,7 +238,7 @@ Scene::getIntersections(glm::dvec3& rayOrigin,
 
   std::vector<double> tMinMax = bbox->getRayIntersection(rayOrigin, rayDir);
   if (tMinMax.empty()) {
-    logging::DEBUG("tMinMax is empty");
+    LOG_DEBUG("tMinMax is empty");
     return {};
   }
 
@@ -248,6 +268,16 @@ Scene::getAllVertices()
 void
 Scene::doForceOnGround()
 {
+  // 0. Nothing to do unless at least one part requests being forced on ground
+  bool const anyForced = std::any_of(
+    parts.begin(), parts.end(), [](std::shared_ptr<ScenePart> const& p) {
+      return p->forceOnGround != 0;
+    });
+  if (!anyForced) {
+    LOG_DEBUG("Scene::doForceOnGround skipped: no part has forceOnGround");
+    return;
+  }
+
   // 1. Find min and max vertices of ground scene parts
   std::vector<std::size_t> I; // Indices of ground parts
   std::vector<std::unique_ptr<SurfaceInspector::maths::Plane<double>>>
@@ -257,33 +287,42 @@ Scene::doForceOnGround()
     std::shared_ptr<ScenePart> part = parts[i];
     if (part->isNull())
       continue;
+    if (part->mPrimitives.empty() || part->mPrimitives[0]->material == nullptr)
+      continue;
     if (!part->mPrimitives[0]->material->isGround)
       continue;
     I.push_back(i);              // Store index of found ground part
     planes.push_back(nullptr);   // Null placeholder for best fitting plane
     part->computeCentroid(true); // True implies also store boundaries
   }
-  if (I.empty()) { // Check there is at least one ground part
+  if (I.empty()) {
+    // Problem: scene parts want ground, but there is none
     std::stringstream ss;
-    ss << "Scene::doForceGround could not compute nothing because there "
-       << "was no ground scene part available";
-    logging::WARN(ss.str());
+    ss << "Scene::doForceOnGround: parts request forceOnGround but the "
+       << "scene has no ground part. No scene part translation done.";
+    LOG_WARN(ss.str());
+    return;
   }
-
   // Compute remaining algorithm steps for each on ground scene part
   for (std::shared_ptr<ScenePart>& part : parts) {
     if (part->forceOnGround == 0) { // Ignore not on ground scene parts
       std::stringstream ss;
       ss << "Scene::doForceOnGround skipped part \"" << part->mId << "\"\n"
          << "Its forceOnGround attribute was 0";
-      logging::DEBUG(ss.str());
+      LOG_DEBUG(ss.str());
       continue;
-    } else { // Report search depth (forceOnGround) as debug info
-      std::stringstream ss;
-      ss << "Scene::doForceOnGround computing part \"" << part->mId << "\"\n"
-         << "Search depth is " << part->forceOnGround;
-      logging::DEBUG(ss.str());
     }
+    if (part->isNull() || part->mPrimitives.empty()) { // Nothing to translate
+      LOG_DEBUG("Scene::doForceOnGround skipped part \"" + part->mId +
+                "\"\nIt has no vertices");
+      continue;
+    }
+
+    std::stringstream ss;
+    ss << "Scene::doForceOnGround computing part \"" << part->mId << "\"\n"
+       << "Search depth is " << part->forceOnGround;
+    LOG_DEBUG(ss.str());
+
     // 2. Find minimum z vertex and pick first ground reference
     std::vector<Vertex*> vertices = part->getAllVertices();
     glm::dvec3 minzv = vertices[0]->pos; // First vertex as minz candidate
@@ -313,7 +352,7 @@ Scene::doForceOnGround()
       ss << "Scene::doForceOnGround could not place part \"" << part->mId
          << "\" on ground.\n"
          << "No valid ground candidate was found";
-      logging::WARN(ss.str());
+      LOG_WARN(ss.str());
       continue;
     }
     // 3. Find ground reference best fitting plane
@@ -398,14 +437,14 @@ Scene::buildKDGrove(bool const safe)
 void
 Scene::buildKDGroveWithLog(bool const safe)
 {
-  logging::INFO("Building KD-Grove... ");
+  LOG_INFO("Building KD-Grove... ");
   TimeWatcher kdgTw;
   kdgTw.start();
   buildKDGrove(safe);
   kdgTw.stop();
   std::stringstream ss;
   ss << "KDG built in " << kdgTw.getElapsedDecimalSeconds() << "s";
-  logging::TIME(ss.str());
+  LOG_TIME(ss.str());
 }
 
 void
@@ -433,24 +472,4 @@ Scene::getSwapOnRepeatObjects()
       sorObjs.push_back(sp);
   }
   return sorObjs;
-}
-
-// ***  READ/WRITE  *** //
-// ******************** //
-void
-Scene::writeObject(string path)
-{
-  stringstream ss;
-  ss << "Writing scene object to " << path << " ...";
-  logging::INFO(ss.str());
-  SerialIO::getInstance()->write<Scene>(path, this);
-}
-
-Scene*
-Scene::readObject(string path)
-{
-  std::stringstream ss;
-  ss << "Reading scene object from " << path << " ...";
-  logging::INFO(ss.str());
-  return SerialIO::getInstance()->read<Scene>(path);
 }

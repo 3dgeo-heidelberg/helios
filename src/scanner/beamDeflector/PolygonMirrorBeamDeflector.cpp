@@ -1,13 +1,11 @@
 #include "PolygonMirrorBeamDeflector.h"
-
+#include "MathConverter.h"
 #include "maths/Directions.h"
 #include <HeliosException.h>
 #include <iostream>
-#include <logging.hpp>
-#include <sstream>
-#define _USE_MATH_DEFINES
-#include "MathConverter.h"
+#include <logger_core.hpp>
 #include <math.h>
+#include <sstream>
 
 // ***  CONSTRUCTION / DESTRUCTION  *** //
 // ************************************ //
@@ -49,6 +47,7 @@ PolygonMirrorBeamDeflector::applySettings(
   cfg_setting_verticalAngleMax_rad = settings->verticalAngleMax_rad;
 
   std::stringstream ss;
+  ss << "Applying settings for PolygonMirrorBeamDeflector...\n";
   ss << "Vertical angle min/max "
      << MathConverter::radiansToDegrees(cfg_setting_verticalAngleMin_rad) << "/"
      << MathConverter::radiansToDegrees(cfg_setting_verticalAngleMax_rad)
@@ -86,11 +85,11 @@ PolygonMirrorBeamDeflector::applySettings(
        << MathConverter::radiansToDegrees(cfg_device_scanAngleEffectiveMax_rad *
                                           2)
        << " degrees). Please adjust the settings.";
-    logging::ERR(ss.str());
+    LOG_ERR(ss.str());
     throw HeliosException(ss.str());
   }
   state_currentBeamAngle_rad = 0;
-  logging::INFO(ss.str());
+  LOG_INFO(ss.str());
 
   // For calculating the spacing between subsequent shots:
   double const angleMax = cfg_device_scanAngleMax_rad;

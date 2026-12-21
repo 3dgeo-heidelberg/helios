@@ -42,12 +42,6 @@ public:
    */
   void initLegManual() override;
   /**
-   * @brief Method to assist manual leg initialization for moving platform
-   * when it fails
-   * @see MovingPlatform::initLegManual
-   */
-  void initLegManualIterative(); // To be used when initLegManual fails
-  /**
    * @see Platform::waypointReached
    */
   bool waypointReached() override;

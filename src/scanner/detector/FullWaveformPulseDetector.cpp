@@ -1,15 +1,8 @@
-#include <boost/filesystem.hpp>
-namespace fs = boost::filesystem;
+#include <filesystem>
+namespace fs = std::filesystem;
 
 #include "FullWaveformPulseDetector.h"
 #include <filems/facade/FMSFacade.h>
-#include <filems/write/comps/ZipSyncFileWriter.h>
-#include <logging.hpp>
-
-using helios::filems::SimpleSyncFileWriter;
-using helios::filems::ZipSyncFileWriter;
-
-using namespace std;
 
 // ***  CONSTRUCTION / DESTRUCTION  *** //
 // ************************************ //
@@ -18,7 +11,7 @@ FullWaveformPulseDetector::clone()
 {
   std::shared_ptr<AbstractDetector> fwpd =
     std::make_shared<FullWaveformPulseDetector>(
-      scanner, cfg_device_accuracy_m, cfg_device_rangeMin_m);
+      scanner.lock(), cfg_device_accuracy_m, cfg_device_rangeMin_m);
   _clone(fwpd);
   return fwpd;
 }
@@ -33,7 +26,8 @@ FullWaveformPulseDetector::_clone(std::shared_ptr<AbstractDetector> ad)
 // ***  M E T H O D S  *** //
 // *********************** //
 void
-FullWaveformPulseDetector::applySettings(shared_ptr<ScannerSettings>& settings)
+FullWaveformPulseDetector::applySettings(
+  std::shared_ptr<ScannerSettings>& settings)
 {
   AbstractDetector::applySettings(settings); // calls empty function
 }
@@ -42,6 +36,7 @@ void
 FullWaveformPulseDetector::shutdown()
 {
   AbstractDetector::shutdown();
-  if (fms != nullptr && scanner->isWriteWaveform())
+  auto owner = scanner.lock();
+  if (fms != nullptr && owner != nullptr && owner->isWriteWaveform())
     fms->write.finishFullWaveformWriter();
 }

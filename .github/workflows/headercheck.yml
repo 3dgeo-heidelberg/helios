@@ -1,0 +1,67 @@
+name: Header sanity check
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+jobs:
+  headercheck:
+    defaults:
+      run:
+        # Conda requires a login shell in order to work properly
+        shell: bash -l {0}
+
+    env:
+      CONDA_INSTALL_DIR: ${{ github.workspace }}/miniconda
+
+    # Header self-containment can differ between compilers.
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+
+    runs-on: ${{ matrix.os }}
+    name: Header sanity check (${{ matrix.os }})
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Setup Miniconda
+        uses: conda-incubator/setup-miniconda@v4.1.0
+        with:
+          installation-dir: ${{ env.CONDA_INSTALL_DIR }}
+          auto-update-conda: true
+          conda-remove-defaults: true
+          channels: conda-forge
+          auto-activate: false
+          activate-environment: helios-dev
+          python-version: "3.14"
+          miniconda-version: "latest"
+
+      - name: Restore conda environment cache
+        id: conda-cache
+        uses: actions/cache@v6.1.0
+        with:
+          path: ${{ env.CONDA_INSTALL_DIR }}/envs/helios-dev
+          key: conda-env-v4-${{ runner.os }}-py3.14-${{ hashFiles('environment-dev.yml') }}
+
+      - name: Pin Python version in environment file
+        if: steps.conda-cache.outputs.cache-hit != 'true'
+        run: |
+          sed "s/^  - python$/  - python=3.14/" environment-dev.yml > environment-dev-ci.yml
+
+      - name: Create Helios dev environment
+        if: steps.conda-cache.outputs.cache-hit != 'true'
+        run: |
+          conda env update -n helios-dev -f environment-dev-ci.yml --prune || conda env create -n helios-dev -f environment-dev-ci.yml
+          conda run -n helios-dev python --version
+
+      - name: Install Conda GCC
+        if: runner.os == 'Linux'
+        run: |
+          conda install -y -c conda-forge gcc gxx
+
+      - name: Build header checks
+        run: |
+          cmake -S . -B build -DHELIOS_HEADERCHECK=ON -DBUILD_TESTING=OFF
+          cmake --build build --config Debug

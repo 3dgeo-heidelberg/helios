@@ -4,8 +4,8 @@
 #include <scanner/detector/AbstractDetector.h>
 #include <scanner/detector/PulseTask.h>
 class Measurement;
-#include "LasSpecification.h"
 class Scanner;
+class Scene;
 #include <scanner/SimulatedPulse.h>
 #if DATA_ANALYTICS >= 2
 #include <dataanalytics/HDA_PulseRecorder.h>
@@ -57,6 +57,7 @@ public:
    * @see SimulatedPulse
    */
   AbstractPulseRunnable(std::shared_ptr<Scanner> const scanner,
+                        Scene& scene,
                         SimulatedPulse const& pulse);
 
   // ***  M E T H O D S  *** //
@@ -77,21 +78,15 @@ public:
    * point if requested
    * @param allMeasurementsMutex Mutex to handle concurrent access to
    * vector of all measurements
-   * @param cycleMeasurements Vector of current cycle measurements to store
-   * captured point if requested
-   * @param cycleMeasurementsMutex Mutex to handle concurrent access to
-   * vector of current cycle measurements
    */
   void capturePoint(Measurement& m,
                     RandomnessGenerator<double>& rg,
                     std::vector<Measurement>* allMeasurements,
-                    std::mutex* allMeasurementsMutex,
-                    std::vector<Measurement>* cycleMeasurements,
-                    std::mutex* cycleMeasurementsMutex
+                    std::mutex* allMeasurementsMutex
 #if DATA_ANALYTICS >= 2
                     ,
-                    std::vector<double>& calcIntensityRecord,
-                    std::vector<int>& calcIntensityIndices,
+                    std::vector<double>& radiometryRecord,
+                    std::vector<int>& radiometryIndices,
                     std::shared_ptr<HDA_PulseRecorder> pulseRecorder
 #endif
   );

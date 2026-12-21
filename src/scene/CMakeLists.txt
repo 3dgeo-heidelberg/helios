@@ -9,10 +9,10 @@ target_include_directories(
 target_sources(
   helios
   PRIVATE
-  "RaySceneIntersection.cpp"
   "Material.cpp"
   "StaticScene.cpp"
   "Scene.cpp"
+  "SceneSerialization.cpp"
   "primitives/Primitive.cpp"
   "primitives/DetailedVoxel.cpp"
   "primitives/Voxel.cpp"

@@ -1,5 +1,4 @@
-#include <SerialIO.h>
-#include <logging.hpp>
+#include <logger_core.hpp>
 #include <scene/dynamic/DynScene.h>
 
 using std::stringstream;
@@ -36,7 +35,7 @@ DynScene::prepareSimulation(int const simFrequency_hz)
          << ") is greater than one. "
             "This is not supported. "
             "Any dynamic time step must be inside (0, 1].";
-      logging::WARN(ss.str());
+      LOG_WARN(ss.str());
     }
     setStepInterval((int)(simFreq_hz * dynTimeStep));
     // Configure each dynamic object step interval from time
@@ -54,7 +53,7 @@ DynScene::prepareSimulation(int const simFrequency_hz)
            << ") greater than "
               "one. This is not supported. "
               "Any dynamic time step must be inside (0, 1].";
-        logging::WARN(ss.str());
+        LOG_WARN(ss.str());
       }
       dynObj->setStepInterval((int)(partDt / dynTimeStep));
       // Configure the dynamic step interval for each observer from time
@@ -72,7 +71,7 @@ DynScene::prepareSimulation(int const simFrequency_hz)
            << ") greater than "
               "one. This is not supported. "
               "Any dynamic time step must be inside (0, 1].";
-        logging::WARN(ss.str());
+        LOG_WARN(ss.str());
       }
       obs->setObserverStepInterval((int)(kdtDt / partDt));
     }
@@ -113,24 +112,4 @@ DynScene::makeStepLoop(int const stepInterval)
 {
   this->stepLoop =
     NonVoidStepLoop<bool>(stepInterval, [&]() -> bool { return doStep(); });
-}
-
-// ***   READ/WRITE  *** //
-// ********************* //
-void
-DynScene::writeObject(std::string path)
-{
-  std::stringstream ss;
-  ss << "Writing dynamic scene object to " << path << " ...";
-  logging::INFO(ss.str());
-  SerialIO::getInstance()->write<DynScene>(path, this);
-}
-
-DynScene*
-DynScene::readObject(std::string path)
-{
-  std::stringstream ss;
-  ss << "Reading dynamic scene object from " << path << " ...";
-  logging::INFO(ss.str());
-  return SerialIO::getInstance()->read<DynScene>(path);
 }

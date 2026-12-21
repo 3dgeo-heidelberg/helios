@@ -1,7 +1,5 @@
 #pragma once
 
-#include <boost/serialization/serialization.hpp>
-
 #include <functional>
 
 namespace fluxionum {
@@ -29,20 +27,7 @@ template<typename IT, typename OT>
 class Minimizer
 {
 private:
-  // ***  SERIALIZATION  *** //
   // *********************** //
-  friend class boost::serialization::access;
-  /**
-   * @brief Serialize the minimizer to a stream of bytes
-   * @tparam Archive Type of rendering
-   * @param ar Specific rendering for the stream of bytes
-   * @param version Version number for the minimizer
-   */
-  template<typename Archive>
-  void serialize(Archive& ar, unsigned int const version)
-  {
-    ar & f;
-  }
 
 protected:
   // ***  ATTRIBUTES  *** //

@@ -1,3 +1,4 @@
+#include <logger_core.hpp>
 #include <maths/Directions.h>
 #include <platform/InterpolatedMovingPlatform.h>
 #include <platform/trajectory/DesignTrajectoryFunction.h>
@@ -62,9 +63,8 @@ InterpolatedMovingPlatform::InterpolatedMovingPlatform(
       ss << "InterpolatedMovingPlatform::InterpolatedMovingPlatform "
          << "failed to construct because an unexpected RotationSpec "
          << "was given";
-      logging::ERR(ss.str());
-      std::exit(3);
-      break;
+      LOG_ERR(ss.str());
+      throw HeliosException(ss.str());
   }
   // Configure update function to be computed once at each sim step
   switch (scope) {
@@ -120,4 +120,11 @@ InterpolatedMovingPlatform::toTrajectoryTime(double const t)
     h = t - tf->getFpiem().getT();
     tf->getFpiem().eval(h);
   }
+  // Keep DesignTrajectoryFunction::lastTime in sync with the fpiem's
+  // internal clock, otherwise the next eval(t) call (driven by
+  // stepLoop time) computes its delta against a stale lastTime left
+  // over from before this seek (e.g. from a prior leg or a previous
+  // survey run), which can send the iterative solver a large negative
+  // step it is not designed to handle.
+  tf->setLastTime(t);
 }

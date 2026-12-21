@@ -1,7 +1,6 @@
 #pragma once
 
 #include <armadillo>
-#include <boost/serialization/serialization.hpp>
 
 namespace rigidmotion {
 
@@ -47,21 +46,7 @@ namespace rigidmotion {
 class RigidMotion
 {
 private:
-  // ***  SERIALIZATION  *** //
   // *********************** //
-  friend class boost::serialization::access;
-  /**
-   * @brief Serialize a rigid motion to a stream of bytes
-   * @tparam Archive Type of rendering
-   * @param ar Specific rendering for the stream of bytes
-   * @param version Version number for the rigid motion
-   */
-  template<typename Archive>
-  void serialize(Archive& ar, const unsigned int version)
-  {
-    ar & C;
-    ar & A;
-  }
 
 protected:
   // ***  CONSTANTS  *** //

@@ -1,15 +1,13 @@
-#include "logging.hpp"
 #include <algorithm>
 #include <iomanip>
+#include <logger_core.hpp>
+#include <sstream>
 #include <string>
 
 #include <chrono>
+#include <filesystem>
 #include <memory>
-using namespace std::chrono;
-
-#include <boost/filesystem.hpp>
-#include <boost/format.hpp>
-namespace fs = boost::filesystem;
+namespace fs = std::filesystem;
 
 #include "AbstractDetector.h"
 #include "HelicopterPlatform.h"
@@ -22,25 +20,21 @@ namespace fs = boost::filesystem;
 
 using helios::filems::SimpleSyncFileWriter;
 
-using namespace std;
-
 // ***  CONSTRUCTION / DESTRUCTION  *** //
 // ************************************ //
 SurveyPlayback::SurveyPlayback(
-  shared_ptr<Survey> survey,
-  shared_ptr<helios::filems::FMSFacade> fms,
+  std::shared_ptr<Survey> survey,
   int const parallelizationStrategy,
   std::shared_ptr<PulseThreadPoolInterface> pulseThreadPoolInterface,
   int const chunkSize,
   std::string fixedGpsTimeStart,
-  bool const legacyEnergyModel,
   bool const exportToFile,
-  bool const disableShutdown)
+  bool const disableShutdown,
+  std::shared_ptr<helios::filems::FMSFacade> fms)
   : Simulation(parallelizationStrategy,
                pulseThreadPoolInterface,
                chunkSize,
-               fixedGpsTimeStart,
-               legacyEnergyModel)
+               fixedGpsTimeStart)
   , fms(fms)
   , disableShutdown(disableShutdown)
 {
@@ -49,6 +43,7 @@ SurveyPlayback::SurveyPlayback(
   this->exitAtEnd = true;
   this->exportToFile = exportToFile;
   this->setScanner(mSurvey->scanner);
+  this->setScene(mSurvey->requireScene());
 
   // Disable exports if requested
   if (!this->exportToFile) {
@@ -58,15 +53,14 @@ SurveyPlayback::SurveyPlayback(
   // ############### BEGIN If the leg has no survey defined, create a default
   // one ################
   if (mSurvey->legs.size() == 0) {
-    shared_ptr<Leg> leg(new Leg());
+    std::shared_ptr<Leg> leg(new Leg());
 
     // Set leg scanner settings:
-    leg->mScannerSettings = make_shared<ScannerSettings>();
+    leg->mScannerSettings = std::make_shared<ScannerSettings>();
 
     // Set leg position to the center of the scene:
-    shared_ptr<PlatformSettings> ps = make_shared<PlatformSettings>();
-    ps->setPosition(
-      mSurvey->scanner->platform->scene->getAABB()->getCentroid());
+    std::shared_ptr<PlatformSettings> ps = std::make_shared<PlatformSettings>();
+    ps->setPosition(mSurvey->requireScene().getAABB()->getCentroid());
     leg->mPlatformSettings = ps;
 
     // Add leg to survey:
@@ -82,16 +76,17 @@ SurveyPlayback::SurveyPlayback(
   }
 
   // If platform is interpolated from data, sync GPS time if requested
-  shared_ptr<InterpolatedMovingPlatform> imp =
-    dynamic_pointer_cast<InterpolatedMovingPlatform>(getScanner()->platform);
+  std::shared_ptr<InterpolatedMovingPlatform> imp =
+    std::dynamic_pointer_cast<InterpolatedMovingPlatform>(
+      getScanner()->platform);
   if (imp != nullptr && imp->isSyncGPSTime()) {
     if (mSurvey->legs[0]->mTrajectorySettings->hasStartTime()) {
       // Use start time of first leg
       this->currentGpsTime_ns =
         (mSurvey->legs[0]->mTrajectorySettings->tStart + imp->getStartTime()) *
-        1000000000.0;
+        1e9;
     } else { // Use min time from input trajectory
-      this->currentGpsTime_ns = imp->getStartTime() * 1000000000.0;
+      this->currentGpsTime_ns = imp->getStartTime() * 1e9;
     }
   }
 
@@ -107,16 +102,15 @@ SurveyPlayback::SurveyPlayback(
 }
 
 void
-SurveyPlayback::estimateTime(int legCurrentProgress,
-                             bool onGround,
-                             double legElapsedLength)
+SurveyPlayback::estimateTime(int legCurrentProgress, double legElapsedLength)
 {
   if (legCurrentProgress >
       legProgress) { // Do stuff only if leg progress incremented at least 1%
     legProgress = (double)legCurrentProgress;
 
-    chrono::nanoseconds currentTime =
-      duration_cast<nanoseconds>(system_clock::now().time_since_epoch());
+    std::chrono::nanoseconds currentTime =
+      std::chrono::duration_cast<std::chrono::nanoseconds>(
+        std::chrono::system_clock::now().time_since_epoch());
     legElapsedTime_ns = currentTime - legStartTime_ns;
     legRemainingTime_ns = (long long)((100 - legProgress) / legProgress *
                                       legElapsedTime_ns.count());
@@ -132,22 +126,6 @@ SurveyPlayback::estimateTime(int legCurrentProgress,
     elapsedTime_ns = currentTime - timeStart_ns;
     remainingTime_ns =
       (long long)((100 - progress) / progress * elapsedTime_ns.count());
-
-    if (legProgress == 99) {
-      std::stringstream ss;
-      ss << "Final yaw = " << mSurvey->scanner->platform->getHeadingRad();
-      logging::TRACE(ss.str());
-    }
-    ostringstream oss;
-    oss << std::fixed << std::setprecision(2);
-    oss << "Survey " << progress << "%\tElapsed "
-        << milliToString(elapsedTime_ns.count() / 1000000L) << " Remaining "
-        << milliToString(remainingTime_ns / 1000000L) << "\n";
-    oss << "Leg" << (mCurrentLegIndex + 1) << "/" << (numEffectiveLegs) << " "
-        << legProgress << "%\tElapsed "
-        << milliToString(legElapsedTime_ns.count() / 1000000L) << " Remaining "
-        << milliToString(legRemainingTime_ns / 1000000L);
-    logging::INFO(oss.str());
   }
 }
 
@@ -171,7 +149,13 @@ SurveyPlayback::estimateTemporalLegProgress()
   double const t0 = imp->getCurrentLegStartTime();
   double const t = imp->getStepLoop().getCurrentTime();
   double const Dt = imp->getCurrentLegTimeDiff();
-  return (int)(100 * t / (t0 + Dt));
+  double const legDuration = t0 + Dt;
+  // Zero-duration legs (e.g. TELEPORT/STOP legs, which have Dt == 0 and can
+  // start at t0 == 0) would otherwise divide by zero here; such legs are
+  // considered complete as soon as they start.
+  if (legDuration <= 0.0)
+    return 100;
+  return (int)(100 * t / legDuration);
 }
 
 void
@@ -184,7 +168,7 @@ SurveyPlayback::trackProgress()
                 getScanner()->getScannerHead()->getExactRotateCurrent());
     int legProgress = estimateAngularLegProgress(legElapsedAngle);
     // Fallback to time-based progress when maxDuration is set
-    if (getScanner()->getMaxDuration() > 0.0) {
+    if (getScanner()->hasMaxDuration()) {
       double const elapsed_s =
         (currentGpsTime_ns - maxDurationStartGpsTime_ns) * 1e-9;
       double const duration = getScanner()->getMaxDuration();
@@ -192,7 +176,7 @@ SurveyPlayback::trackProgress()
         static_cast<int>(std::min(100.0, (elapsed_s / duration) * 100.0));
       legProgress = std::max(legProgress, timeProgress);
     }
-    estimateTime(legProgress, true, 0);
+    estimateTime(legProgress, 0);
   } else if (mCurrentLegIndex < mSurvey->legs.size() - 1) {
     double const legElapsedLength =
       glm::distance(getCurrentLeg()->mPlatformSettings->getPosition(),
@@ -200,8 +184,21 @@ SurveyPlayback::trackProgress()
     int const legProgress = platform->isInterpolated()
                               ? estimateTemporalLegProgress()
                               : estimateSpatialLegProgress(legElapsedLength);
-    estimateTime(legProgress, false, legElapsedLength);
+    estimateTime(legProgress, legElapsedLength);
   }
+}
+
+void
+SurveyPlayback::enrichHookContext(HookContext& ctx) const
+{
+  ctx.surveyProgress = progress;
+  ctx.legProgress = legProgress;
+  ctx.elapsedTime_s = std::max(0.0, elapsedTime_ns.count() * 1e-9);
+  ctx.remainingTime_s =
+    std::max(0.0, static_cast<double>(remainingTime_ns) * 1e-9);
+  ctx.legElapsedTime_s = std::max(0.0, legElapsedTime_ns.count() * 1e-9);
+  ctx.legRemainingTime_s =
+    std::max(0.0, static_cast<double>(legRemainingTime_ns) * 1e-9);
 }
 
 void
@@ -213,29 +210,28 @@ SurveyPlayback::doSimStep()
       clearPointcloudFile();
 
     legProgress = 0;
-    legStartTime_ns =
-      duration_cast<nanoseconds>(system_clock::now().time_since_epoch());
+    legStartTime_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
+      std::chrono::system_clock::now().time_since_epoch());
   }
 
   trackProgress();
-
   // if(legProgress <= 20) // Profiling only (uncomment for profiling)
   Simulation::doSimStep();
   // else onLegComplete(); // Profiling only (uncomment for profiling)
 }
 
-shared_ptr<Leg>
+std::shared_ptr<Leg>
 SurveyPlayback::getCurrentLeg()
 {
   if (mCurrentLegIndex < mSurvey->legs.size()) {
     return mSurvey->legs.at(mCurrentLegIndex);
   }
   // NOTE: This should never happen:
-  logging::ERR("ERROR getting current leg: Index out of bounds");
+  LOG_ERR("ERROR getting current leg: Index out of bounds");
   return nullptr;
 }
 
-shared_ptr<Leg>
+std::shared_ptr<Leg>
 SurveyPlayback::getPreviousLeg()
 {
   if (mCurrentLegIndex == 0)
@@ -249,8 +245,8 @@ SurveyPlayback::getCurrentLegIndex()
   return mCurrentLegIndex;
 }
 
-string
-SurveyPlayback::getLegOutputPrefix(std::string format)
+std::string
+SurveyPlayback::getLegOutputPrefix(int width)
 {
   std::shared_ptr<Leg> leg = getCurrentLeg();
   std::shared_ptr<ScanningStrip> strip = leg->getStrip();
@@ -258,11 +254,12 @@ SurveyPlayback::getLegOutputPrefix(std::string format)
   // Mark leg as processed
   leg->wasProcessed = true;
 
-  stringstream ss;
+  std::ostringstream ss;
+  ss << std::setfill('0');
   if (strip != nullptr) { // Handle prefix when leg belongs to a split
-    ss << "strip" << boost::str(boost::format(format) % strip->getStripId());
+    ss << "strip" << std::setw(width) << strip->getStripId();
   } else { // Handle prefix when leg does not belong to a split
-    ss << "leg" << boost::str(boost::format(format) % leg->getSerialId());
+    ss << "leg" << std::internal << std::setw(width) << leg->getSerialId();
   }
   return ss.str();
 }
@@ -272,6 +269,14 @@ SurveyPlayback::onLegComplete()
 {
   // Do scanning pulse process handling of on leg complete, if any
   mScanner->onLegComplete();
+  emitPeriodicTailHooks(stepLoop.getCurrentTime());
+  if (hasHookFailure()) {
+    return;
+  }
+  emitLegEndHook();
+  if (hasHookFailure()) {
+    return;
+  }
 
   // Start next leg
   elapsedLength += mSurvey->legs.at(mCurrentLegIndex)->getLength();
@@ -281,38 +286,38 @@ SurveyPlayback::onLegComplete()
 void
 SurveyPlayback::startLeg(unsigned int const legIndex, bool const manual)
 {
-  if (legIndex < 0 || legIndex >= mSurvey->legs.size()) {
+  if (legIndex >= mSurvey->legs.size()) {
     return;
   }
 
-  ostringstream oss;
-  oss << "Starting leg " << legIndex << endl;
-  logging::INFO(oss.str());
   mLegStarted = false;
   mCurrentLegIndex = legIndex;
-  shared_ptr<Leg> leg = getCurrentLeg();
+  syncCurrentLegSerialId();
+  legProgress = 0;
+  legStartTime_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
+    std::chrono::system_clock::now().time_since_epoch());
+  legElapsedTime_ns = std::chrono::nanoseconds::zero();
+  legRemainingTime_ns = 0;
+  std::shared_ptr<Leg> leg = getCurrentLeg();
+  std::ostringstream oss;
+  oss << "Starting leg with serial ID: " << leg->getSerialId() << " and role: "
+      << (leg->getRole() == Leg::LegRole::SOURCE     ? "SOURCE"
+          : leg->getRole() == Leg::LegRole::TELEPORT ? "TELEPORT"
+                                                     : "STOP");
 
+  getScanner()->setMaxDuration(
+    0.0); // Reset maxDuration_s at the beginning of each leg, to avoid
+          // unintended carryover from previous leg
   // Apply scanner settings:
   if (leg->mScannerSettings != nullptr) {
     mSurvey->scanner->applySettings(leg->mScannerSettings);
   }
-  // Apply maxDuration_s to scanner (prefer trajectory override, then scanner
-  // settings)
-  double maxDuration_s = -1.0;
-  if (leg->mTrajectorySettings != nullptr &&
-      leg->mTrajectorySettings->maxDuration_s > 0.0) {
-    maxDuration_s = leg->mTrajectorySettings->maxDuration_s;
-  } else if (leg->mScannerSettings != nullptr &&
-             leg->mScannerSettings->maxDuration_s > 0.0) {
-    maxDuration_s = leg->mScannerSettings->maxDuration_s;
-  }
-  getScanner()->setMaxDuration(maxDuration_s);
   maxDurationStartGpsTime_ns = currentGpsTime_ns;
   maxDurationStartPulseNumber = getScanner()->getCurrentPulseNumber();
   maxDurationDeferredUntilFirstPulse =
-    (maxDuration_s > 0.0) && getScanner()->isActive();
+    getScanner()->isActive() && getScanner()->hasMaxDuration();
 
-  shared_ptr<Platform> platform(getScanner()->platform);
+  std::shared_ptr<Platform> platform(getScanner()->platform);
   mSurvey->scanner->lastTrajectoryTime = 0L;
 
   // Apply platform settings:
@@ -324,23 +329,40 @@ SurveyPlayback::startLeg(unsigned int const legIndex, bool const manual)
 
     if (nextLegIndex < mSurvey->legs.size()) {
       // Set destination to position of next leg:
-      shared_ptr<Leg> nextLeg = mSurvey->legs.at(nextLegIndex);
+      std::shared_ptr<Leg> nextLeg = mSurvey->legs.at(nextLegIndex);
+
+      glm::dvec3 rawOrigin;
+      glm::dvec3 rawTarget;
+      glm::dvec3 rawNext;
+      glm::dvec3 const currRaw = leg->mPlatformSettings->getRawPosition();
+      glm::dvec3 const nextRaw = nextLeg->mPlatformSettings->getRawPosition();
+      glm::dvec3 const afterRaw = (nextLegIndex + 1 < mSurvey->legs.size())
+                                    ? mSurvey->legs.at(nextLegIndex + 1)
+                                        ->mPlatformSettings->getRawPosition()
+                                    : nextRaw;
+
       if (leg->mTrajectorySettings != nullptr &&
           leg->mTrajectorySettings->teleportToStart) {
         platform->setPosition(nextLeg->mPlatformSettings->getPosition());
         platform->setOrigin(nextLeg->mPlatformSettings->getPosition());
         platform->setDestination(nextLeg->mPlatformSettings->getPosition());
+        rawOrigin = nextRaw;
+        rawTarget = nextRaw;
       } else {
         platform->setOrigin(leg->mPlatformSettings->getPosition());
+        rawOrigin = currRaw;
         if (nextLeg->mTrajectorySettings != nullptr &&
             nextLeg->mTrajectorySettings->teleportToStart) {
           // If next leg teleports to start, current leg is stop leg
           // Thus, set stop origin and destination to the same point
           platform->setDestination(leg->mPlatformSettings->getPosition());
+          rawTarget = currRaw;
         } else {
           platform->setDestination(nextLeg->mPlatformSettings->getPosition());
+          rawTarget = nextRaw;
         }
       }
+      rawNext = afterRaw;
       if (nextLegIndex + 1 < mSurvey->legs.size()) {
         platform->setAfterDestination(
           mSurvey->legs.at(nextLegIndex + 1)->mPlatformSettings->getPosition());
@@ -348,18 +370,23 @@ SurveyPlayback::startLeg(unsigned int const legIndex, bool const manual)
         platform->setAfterDestination(
           nextLeg->mPlatformSettings->getPosition());
       }
-      stringstream ss;
-      ss << "Leg" << legIndex << " waypoints:\n"
-         << "\tOrigin: (" << platform->originWaypoint.x << ", "
+      std::stringstream ss;
+      ss << (leg->getRole() == Leg::LegRole::SOURCE     ? "SOURCE"
+             : leg->getRole() == Leg::LegRole::TELEPORT ? "TELEPORT"
+                                                        : "STOP")
+         << "\tOrigin: actual=(" << rawOrigin.x << ", " << rawOrigin.y << ", "
+         << rawOrigin.z << "), internal=(" << platform->originWaypoint.x << ", "
          << platform->originWaypoint.y << ", " << platform->originWaypoint.z
          << ")\n"
-         << "\tTarget: (" << platform->targetWaypoint.x << ", "
+         << "\tTarget: actual=(" << rawTarget.x << ", " << rawTarget.y << ", "
+         << rawTarget.z << "), internal=(" << platform->targetWaypoint.x << ", "
          << platform->targetWaypoint.y << ", " << platform->targetWaypoint.z
          << ")\n"
-         << "\tNext: (" << platform->nextWaypoint.x << ", "
+         << "\tNext: actual=(" << rawNext.x << ", " << rawNext.y << ", "
+         << rawNext.z << "), internal=(" << platform->nextWaypoint.x << ", "
          << platform->nextWaypoint.y << ", " << platform->nextWaypoint.z << ")"
          << std::endl;
-      logging::INFO(ss.str());
+      LOG_INFO(ss.str());
     }
 
     if (platform->canStopAndTurn() && leg->mPlatformSettings->stopAndTurn)
@@ -368,19 +395,25 @@ SurveyPlayback::startLeg(unsigned int const legIndex, bool const manual)
       platform->initLegManual();
     else
       platform->initLeg();
-    try { // Transform trajectory time (if any) to simulation time
-      if (leg->mTrajectorySettings != nullptr &&
-          leg->mTrajectorySettings->hasStartTime()) {
-        std::shared_ptr<InterpolatedMovingPlatform> imp =
-          dynamic_pointer_cast<InterpolatedMovingPlatform>(platform);
-        imp->toTrajectoryTime(leg->mTrajectorySettings->tStart);
+
+    if (leg->mTrajectorySettings != nullptr &&
+        leg->mTrajectorySettings->hasStartTime()) {
+      std::shared_ptr<InterpolatedMovingPlatform> imp =
+        std::dynamic_pointer_cast<InterpolatedMovingPlatform>(platform);
+      if (!imp) {
+        std::stringstream ss;
+        ss << "Expected InterpolatedMovingPlatform, but received a different "
+              "Platform type.\n"
+              "Please use \"InterpolatedMovingPlatform\".\n";
+        throw std::runtime_error(ss.str());
       }
-    } catch (...) {
+      imp->toTrajectoryTime(leg->mTrajectorySettings->tStart);
     }
+
     // Set the interpolated moving platform time difference from target leg
     if (platform->isInterpolated()) {
       std::shared_ptr<InterpolatedMovingPlatform> imp =
-        dynamic_pointer_cast<InterpolatedMovingPlatform>(platform);
+        std::dynamic_pointer_cast<InterpolatedMovingPlatform>(platform);
       if (!(leg->mTrajectorySettings->hasStartTime() ||
             leg->mTrajectorySettings->hasEndTime())) { // If stop leg
         imp->setCurrentLegTimeDiff(0);
@@ -392,22 +425,24 @@ SurveyPlayback::startLeg(unsigned int const legIndex, bool const manual)
 
     // ################ END Set platform destination ##################
     platform->prepareLeg(mScanner->getPulseFreq_Hz());
-    logging::DEBUG("Prepared platform for current leg.");
+    LOG_DEBUG("Prepared platform for current leg.");
   }
 
   // Restart deflector if previous leg was not active
-  shared_ptr<Leg> previousLeg = getPreviousLeg();
+  std::shared_ptr<Leg> previousLeg = getPreviousLeg();
   if (previousLeg != nullptr && !previousLeg->mScannerSettings->active &&
       leg->mScannerSettings->active) {
     mSurvey->scanner->getBeamDeflector()->restartDeflector();
   }
-  logging::DEBUG("Started deflector for current leg.");
+  LOG_DEBUG("Started deflector for current leg.");
 
   if (exportToFile) {
     prepareOutput();
     platform->writeNextTrajectory = true;
-    logging::DEBUG("Output prepared for current leg.");
+    LOG_DEBUG("Output prepared for current leg.");
   }
+
+  emitLegStartHook();
 }
 
 void
@@ -433,19 +468,7 @@ SurveyPlayback::shutdown()
   Simulation::shutdown();
   if (!disableShutdown) {
     mSurvey->scanner->getDetector()->shutdown();
-    mSurvey->scanner->platform->scene->shutdown();
   }
-}
-
-string
-SurveyPlayback::milliToString(long millis)
-{
-  long seconds = (millis / 1000) % 60;
-  long minutes = (millis / (60000)) % 60;
-  long hours = (millis / (3600000)) % 24;
-  long days = millis / 86400000;
-  return boost::str(boost::format("%02d %02d:%02d:%02d") % days % hours %
-                    minutes % seconds);
 }
 
 void
@@ -478,7 +501,7 @@ SurveyPlayback::stopAndTurn(unsigned int legIndex, std::shared_ptr<Leg> leg)
   }
   std::stringstream ss;
   ss << "stop and turn yaw = " << angle;
-  logging::TRACE(ss.str());
+  LOG_TRACE(ss.str());
 }
 
 void
@@ -499,9 +522,9 @@ SurveyPlayback::prepareOutput()
   if (strip != nullptr) {
     lastLegInStrip = getCurrentLeg()->getStrip()->isLastLegInStrip();
   }
-  logging::DEBUG(lastLegInStrip
-                   ? "Current leg was found to be the last in the strip."
-                   : "Current leg is not the last in the strip.");
+  LOG_DEBUG(lastLegInStrip
+              ? "Current leg was found to be the last in the strip."
+              : "Current leg is not the last in the strip.");
 
   // Configure output paths
   fms->write.configure(getLegOutputPrefix(),

@@ -1,10 +1,13 @@
 #pragma once
 
+#include <filems/util/LasWriterSpec.h>
 #include <filems/write/strategies/WriteStrategy.h>
 #include <scanner/Measurement.h>
 
 #include <glm/glm.hpp>
 #include <laswriter.hpp>
+#include <logger_core.hpp>
+#include <sstream>
 
 namespace helios {
 namespace filems {
@@ -24,9 +27,9 @@ public:
   // ***  CONSTANTS  *** //
   // ******************* //
   /**
-   * @brief Classification mask constant for LAS format
+   * @brief Classification value for unrepresentable points in LAS format
    */
-  static const U8 CLASSIFICATION_MASK = 31;
+  static constexpr U8 UNREPRESENTABLE_CLASSIFICATION = 1;
 
 protected:
   // ***  ATTRIBUTES  *** //
@@ -36,79 +39,14 @@ protected:
    * @see filems::LasSyncFileMeasurementWriter::lw
    */
   LASwriter& lw;
-  /**
-   * @brief The LASpoint configured to build points for the desired LAS
-   *  output format.
-   * @see filems::LasWriterSpec::lp
-   */
-  LASpoint& lp;
-  /**
-   * @see filems::LasWriterSpec::scaleFactorInverse
-   */
-  double const& scaleFactorInverse;
-  /**
-   * @see filems::LasWriterSpec::offset
-   */
-  glm::dvec3 const& offset;
-  /**
-   * @see filems::LasWriterSpec::minIntensity
-   */
-  double const& minIntensity;
-  /**
-   * @see filems::LasWriterSpec::maxIntensity
-   */
-  double const& maxIntensity;
-  /**
-   * @see filems::LasWriterSpec::intensityCoefficient
-   */
-  double const& intensityCoefficient;
-  /**
-   * @see filems::LasWriterSpec::ewAttrStart
-   */
-  I32 const& ewAttrStart;
-  /**
-   * @see filems::LasWriterSpec::fwiAttrStart
-   */
-  I32 const& fwiAttrStart;
-  /**
-   * @see filems::LasWriterSpec::hoiAttrStart
-   */
-  I32 const& hoiAttrStart;
-  /**
-   * @see filems::LasWriterSpec::ampAttrStart
-   */
-  I32 const& ampAttrStart;
+  LasWriterSpec& spec;
+
+  bool isWarnRaised = false;
 
 public:
-  // ***  CONSTRUCTION / DESTRUCTION  *** //
-  // ************************************ //
-  /**
-   * @brief Default constructor for LAS measurement write strategy
-   * @see LasMeasurementWriteStrategy::lw
-   * @see LasWriterSpec::lp
-   */
-  LasMeasurementWriteStrategy(LASwriter& lw,
-                              LASpoint& lp,
-                              double const& scaleFactorInverse,
-                              glm::dvec3 const& offset,
-                              double const& minIntensity,
-                              double const& maxIntensity,
-                              double const& intensityCoefficient,
-                              I32 const& ewAttrStart,
-                              I32 const& fwiAttrStart,
-                              I32 const& hoiAttrStart,
-                              I32 const& ampAttrStart)
+  LasMeasurementWriteStrategy(LASwriter& lw, LasWriterSpec& spec)
     : lw(lw)
-    , lp(lp)
-    , scaleFactorInverse(scaleFactorInverse)
-    , offset(offset)
-    , minIntensity(minIntensity)
-    , maxIntensity(maxIntensity)
-    , intensityCoefficient(intensityCoefficient)
-    , ewAttrStart(ewAttrStart)
-    , fwiAttrStart(fwiAttrStart)
-    , hoiAttrStart(hoiAttrStart)
-    , ampAttrStart(ampAttrStart)
+    , spec(spec)
   {
   }
   virtual ~LasMeasurementWriteStrategy() = default;
@@ -124,8 +62,8 @@ public:
   void write(Measurement const& m, glm::dvec3 const& shift) override
   {
     measurementToPoint(m, shift);
-    lw.write_point(&lp);
-    lw.update_inventory(&lp);
+    lw.write_point(&spec.lp);
+    lw.update_inventory(&spec.lp);
   }
 
 protected:
@@ -143,16 +81,11 @@ protected:
     glm::dvec3 const& shifted = m.position; // New, because offset=shift
 
     // Populate LAS point (base attributes)
-    lp.set_X(I32(shifted.x * scaleFactorInverse));
-    lp.set_Y(I32(shifted.y * scaleFactorInverse));
-    lp.set_Z(I32(shifted.z * scaleFactorInverse));
-    double intensityf = m.intensity;
-    if (intensityf < minIntensity)
-      intensityf = minIntensity;
-    if (intensityf > maxIntensity)
-      intensityf = maxIntensity;
-    U16 intensity = U16(intensityCoefficient * (intensityf - minIntensity));
-    lp.set_intensity(intensity);
+    auto& lp = spec.lp;
+    lp.set_X(I32(shifted.x * spec.scaleFactorInverse));
+    lp.set_Y(I32(shifted.y * spec.scaleFactorInverse));
+    lp.set_Z(I32(shifted.z * spec.scaleFactorInverse));
+    lp.set_intensity(spec.intensity.encode(m.intensity));
 
     lp.set_return_number(U8(m.returnNumber));
     lp.set_extended_return_number(U8(m.returnNumber));
@@ -160,15 +93,56 @@ protected:
     lp.set_number_of_returns(U8(m.pulseReturnNumber));
     lp.set_extended_number_of_returns(U8(m.pulseReturnNumber));
 
-    lp.set_classification(U8(m.classification) & CLASSIFICATION_MASK);
+    setClassification(m.classification);
 
     lp.set_gps_time(F64((m.gpsTime) / 1000000000.0));
 
     // Populate LAS point (extra bytes attributes)
-    lp.set_attribute(ewAttrStart, F64(m.echo_width));
-    lp.set_attribute(fwiAttrStart, I32(m.fullwaveIndex));
-    lp.set_attribute(hoiAttrStart, I32(std::stoi(m.hitObjectId)));
-    lp.set_attribute(ampAttrStart, F64(m.intensity));
+    lp.set_attribute(spec.ewAttrStart, F64(m.echo_width));
+    lp.set_attribute(spec.fwiAttrStart, I32(m.fullwaveIndex));
+    I32 const hoi = m.hitObjectId.empty() ? 0 : I32(std::stoi(m.hitObjectId));
+    lp.set_attribute(spec.hoiAttrStart, hoi);
+    lp.set_attribute(spec.ampAttrStart, F64(m.intensity));
+  }
+
+  void setClassification(int const classification)
+  {
+    int const maxClassification = spec.lp.classification_max();
+    bool const isValidClassification =
+      classification >= 0 && classification <= maxClassification;
+    bool const isFitForHitObjectClass =
+      classification >= 0 && classification <= 65535;
+    if (spec.writeHitObjectClass) {
+      U16 const value = isFitForHitObjectClass ? U16(classification)
+                                               : UNREPRESENTABLE_CLASSIFICATION;
+      spec.lp.set_attribute(spec.hocAttrStart, value);
+    }
+
+    bool const represented =
+      spec.writeHitObjectClass ? isFitForHitObjectClass : isValidClassification;
+    if (!represented && !isWarnRaised) {
+      isWarnRaised = true;
+      std::stringstream ss;
+      if (spec.writeHitObjectClass) {
+        ss << "Classification " << classification
+           << " does not fit LAS hitObjectClass extra attribute field 0-65535."
+           << " Such points are written with hitObjectClass and classification "
+              "value of "
+           << int(UNREPRESENTABLE_CLASSIFICATION)
+           << ". XYZ and in-memory outputs keep the original value.";
+      } else {
+        ss << "Classification " << classification
+           << " does not fit LAS classification field 0-" << maxClassification
+           << ". Such points are written with classification "
+           << int(UNREPRESENTABLE_CLASSIFICATION)
+           << ". XYZ and in-memory outputs keep the original value. "
+           << "Enable write_hit_object_class to keep values up to 65535.";
+      }
+      LOG_WARN(ss.str());
+    }
+    U8 const value = isValidClassification ? U8(classification)
+                                           : UNREPRESENTABLE_CLASSIFICATION;
+    spec.lp.set_classification(value);
   }
 };
 

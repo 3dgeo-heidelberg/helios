@@ -1,6 +1,6 @@
 repos:
 - repo: https://github.com/psf/black-pre-commit-mirror
-  rev: 26.10.1
+  rev: 26.12.0
   hooks:
   # Run Black - the uncompromising Python code formatter (Jupyter version)
   - id: black-jupyter
@@ -24,13 +24,13 @@ repos:
   - id: actionlint
 
 - repo: https://github.com/citation-file-format/cffconvert
-  rev: main
+  rev: b6045d78aac9e02b039703b030588d54d53262ac  # no tagged release includes .pre-commit-hooks.yaml
   hooks:
   # Validate CFF format
   - id: validate-cff
 
 - repo: https://github.com/abravalheri/validate-pyproject
-  rev: 'v0.27'
+  rev: v0.27
   hooks:
   # Validate the contents of pyproject.toml
   - id: validate-pyproject
@@ -43,3 +43,12 @@ repos:
     args:
       - --style=Mozilla
     types_or: [c++]
+
+- repo: https://github.com/FlamingTempura/bibtex-tidy
+  rev: v1.16.1
+  # Tidy up bibtex files
+  hooks:
+  - id: bibtex-tidy
+    language: node
+    entry: bibtex-tidy --modify
+    args: ['--align=16', '--curly', '--sort', '--sort-fields']

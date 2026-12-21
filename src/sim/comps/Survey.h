@@ -4,6 +4,8 @@
 #include <Asset.h>
 #include <Leg.h>
 #include <Scanner.h>
+#include <Scene.h>
+#include <unordered_set>
 
 class SurveyPlayback;
 
@@ -29,6 +31,11 @@ public:
    */
   std::shared_ptr<Scanner> scanner = nullptr;
   /**
+   * @brief Scene used by the survey
+   * @see Scene
+   */
+  std::shared_ptr<Scene> scene = nullptr;
+  /**
    * @brief Simulation speed factor for the survey
    */
   double simSpeedFactor = 1;
@@ -52,11 +59,7 @@ public:
    */
   Survey() = default;
   Survey(Survey& survey, bool const deepCopy = false);
-  ~Survey() override
-  {
-    if (scanner != nullptr)
-      scanner->setAllDetectors(nullptr);
-  }
+  ~Survey() override = default;
 
   // ***  M E T H O D S  *** //
   // *********************** //
@@ -73,6 +76,25 @@ public:
    * @see Leg
    */
   void removeLeg(int legIndex);
+  /**
+   * @brief Obtain the scene used by the survey
+   * @return Survey scene
+   * @see Survey::scene
+   */
+  std::shared_ptr<Scene> getScene() const;
+  /**
+   * @brief Obtain the scene used by the survey by reference
+   * @return Survey scene by reference
+   * @throws HeliosException if no scene has been assigned
+   * @see Survey::scene
+   */
+  Scene& requireScene() const;
+  /**
+   * @brief Set the scene used by the survey
+   * @param scene New survey scene
+   * @see Survey::scene
+   */
+  void setScene(std::shared_ptr<Scene> scene);
 
   /**
    * @brief Compute survey length (distance passing through all legs)
@@ -91,4 +113,23 @@ public:
    * @see InterpolatedMovingPlatformEgg
    */
   void hatch(SurveyPlayback& sp);
+
+  int getNumUniqueLegSerialIds() const
+  {
+    std::unordered_set<int> ids;
+
+    for (auto const& leg : legs) {
+      if (leg == nullptr) {
+        continue;
+      }
+
+      int const serialId = leg->getSerialId();
+
+      if (serialId >= 0) {
+        ids.insert(serialId);
+      }
+    }
+
+    return static_cast<int>(ids.size());
+  }
 };

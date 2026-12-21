@@ -1,7 +1,5 @@
 #pragma once
 
-#include <boost/serialization/base_object.hpp>
-#include <boost/serialization/shared_ptr.hpp>
 #include <glm/glm.hpp>
 #include <vector>
 
@@ -24,30 +22,7 @@ class Vertex;
 class Primitive
 {
 private:
-  // ***  SERIALIZATION  *** //
   // *********************** //
-  friend class boost::serialization::access;
-  /**
-   * @brief Serialize a Primitive to a stream of bytes
-   * @tparam Archive Type of rendering
-   * @param ar Specific rendering for the stream of bytes
-   * @param version Version number for the Primitive
-   */
-  template<class Archive>
-  void serialize(Archive& ar, const unsigned int version)
-  {
-    // Register ScenePart derived classes
-    ar.template register_type<DynMovingObject>();
-    ar.template register_type<DynSequentiableMovingObject>();
-
-    // Debugging purposes ---
-    /*std::string partId = "#NULLID#";
-    if(part!=nullptr) partId = part->getId();*/
-    // --- Debugging purposes
-
-    ar & part;
-    ar & material;
-  }
 
 public:
   // ***  ATTRIBUTES  *** //
@@ -59,7 +34,7 @@ public:
   std::shared_ptr<ScenePart> part = nullptr;
   /**
    * @brief Shared pointer to the material defining certain properties such
-   * as reflectance, specularity, ...
+   * as reflectance, ks, ...
    * @see Material
    */
   std::shared_ptr<Material> material = nullptr;
@@ -92,6 +67,10 @@ public:
   virtual double getIncidenceAngle_rad(const glm::dvec3& rayOrigin,
                                        const glm::dvec3& rayDir,
                                        const glm::dvec3& intersectionPoint) = 0;
+  /** Cosine of the smaller incidence angle; rayDir must be normalized. */
+  virtual double getIncidenceAngleCosine(const glm::dvec3& rayOrigin,
+                                         const glm::dvec3& rayDir,
+                                         const glm::dvec3& intersectionPoint);
   /**
    * @brief Obtain the intersection point between primitive and given ray
    * @param rayOrigin Ray origin coordinates
@@ -221,7 +200,6 @@ public:
    * primitive
    * @param outsideIntersectionPoint The point where the ray exits the
    * primitive
-   * @param rayIntensity Intensity for the ray intersecting the primitive
    * @param extra An extra argument that can be used by handlers which
    * need it
    * @return Result of handling the intersection
@@ -230,8 +208,7 @@ public:
     NoiseSource<double>& uniformNoiseSource,
     glm::dvec3& rayDirection,
     glm::dvec3 const& insideIntersectionPoint,
-    glm::dvec3 const& outsideIntersectionPoint,
-    double rayIntensity);
+    glm::dvec3 const& outsideIntersectionPoint);
 
   // ***  TRANSFORMATIONS  *** //
   // ************************* //
@@ -250,31 +227,6 @@ public:
    * @param shift Translation vector
    */
   virtual void translate(glm::dvec3 const& shift);
-
-  // ***  S I G M A  *** //
-  // ******************* //
-  /**
-   * @brief Check if primitive can compute sigma using LadLut or not
-   * @return True if primitive can compute sigma using LadLut,
-   * false otherwise
-   * @see LadLut
-   */
-  virtual bool canComputeSigmaWithLadLut() { return false; }
-  /**
-   * @brief Compute sigma using LadLut
-   *
-   * This computation will only be possible when primitive is able to do
-   * it. For this purpose, a LadLut is required. Also, the primitive must
-   * be able to use the LadLut.
-   *
-   * @return sigma
-   * @see Primitive::canComputeIntensityWithLadLut
-   * @see LadLut
-   */
-  virtual double computeSigmaWithLadLut(glm::dvec3 const& direction)
-  {
-    throw HeliosException("Primitive cannot compute sigma with LadLut");
-  }
 
   // ***  STREAM OPERATORS  *** //
   // ************************** //

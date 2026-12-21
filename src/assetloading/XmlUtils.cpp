@@ -9,7 +9,7 @@
 #include <assetloading/geometryfilter/XYZPointCloudFileLoader.h>
 #include <rigidmotion/RigidMotionR3Factory.h>
 
-#include <logging.hpp>
+#include <logger_core.hpp>
 
 #include <armadillo>
 #include <boost/algorithm/string.hpp>
@@ -27,8 +27,8 @@ XmlUtils::createColorFromXml(tinyxml2::XMLElement* node)
     float b = boost::lexical_cast<float>(node->Attribute("b"));
     col = Color4f(r, g, b, 1);
   } catch (std::exception& e) {
-    logging::INFO(std::string("Error creating color from xml.\nEXCEPTION: ") +
-                  e.what());
+    LOG_INFO(std::string("Error creating color from xml.\nEXCEPTION: ") +
+             e.what());
   }
   return col;
 }
@@ -57,7 +57,7 @@ XmlUtils::createParamsFromXml(tinyxml2::XMLElement* paramsNode)
       } else {
 
         if (type == "boolean" || type == "bool") {
-          bool b = valueString == "true";
+          bool b = valueString == "1" || boost::iequals(valueString, "true");
           result.insert(std::pair<std::string, bool>(key, b));
         } else if (type == "double") {
           result.insert(std::pair<std::string, double>(
@@ -77,11 +77,14 @@ XmlUtils::createParamsFromXml(tinyxml2::XMLElement* paramsNode)
 
           result.insert(
             std::pair<std::string, glm::dvec3>(key, glm::dvec3(x, y, z)));
+        } else {
+          throw std::invalid_argument("unknown parameter type '" + type + "'");
         }
       }
     } catch (std::exception& e) {
-      logging::INFO(std::string("Failed to read filter parameter: ") +
-                    e.what());
+      throw HeliosException("Invalid <param> at line " +
+                            std::to_string(element->GetLineNum()) +
+                            " in XML file.\n\tEXCEPTION: " + e.what());
     }
 
     element = element->NextSiblingElement("param");
@@ -138,9 +141,9 @@ XmlUtils::createVec3dFromXml(tinyxml2::XMLElement* node, std::string attrPrefix)
   }
 
   return glm::dvec3(
-    boost::get<double>(getAttribute(node, attrPrefix + "x", "double", 0.0)),
-    boost::get<double>(getAttribute(node, attrPrefix + "y", "double", 0.0)),
-    boost::get<double>(getAttribute(node, attrPrefix + "z", "double", 0.0)));
+    std::get<double>(getAttribute(node, attrPrefix + "x", "double", 0.0)),
+    std::get<double>(getAttribute(node, attrPrefix + "y", "double", 0.0)),
+    std::get<double>(getAttribute(node, attrPrefix + "z", "double", 0.0)));
 }
 
 std::shared_ptr<NoiseSource<double>>
@@ -182,58 +185,43 @@ XmlUtils::getAttribute(tinyxml2::XMLElement* element,
                        ObjectT defaultVal,
                        std::string const defaultMsg)
 {
-  ObjectT result;
-  try {
-    if (!element->Attribute(attrName.c_str())) {
-      throw HeliosException("Attribute '" + attrName + "' does not exist!");
-    }
-    std::string attrVal = element->Attribute(attrName.c_str());
-    if (type == "bool") {
-      if (attrVal == "1" || attrVal == "true")
-        result = true;
-      else if (attrVal == "0" || attrVal == "false")
-        result = false;
-      else {
-        std::ostringstream s;
-        s << "Attribute '" << attrName << "' does not exist!";
-        logging::WARN(s.str());
-        throw std::exception();
-      }
-    } else if (type == "int") {
-      result = boost::lexical_cast<int>(attrVal);
-    } else if (type == "float") {
-      result = boost::lexical_cast<float>(attrVal);
-    } else if (type == "double") {
-      result = boost::lexical_cast<double>(attrVal);
-    } else if (type == "string") {
-      result = attrVal;
-    } else {
-      logging::ERR("ERROR: unknown type " + type);
-    }
-  } catch (std::exception& e) {
-    std::stringstream ss;
-    ss << "XML Assets Loader: Could not find attribute '" << attrName
-       << "' of <" << element->Name() << "> element in line "
-       << element->GetLineNum();
-    logging::DEBUG(ss.str());
-    ss.flush();
-    ss.str("");
+  const char* raw = element->Attribute(attrName.c_str());
 
-    if (!defaultVal.empty()) {
-      result = defaultVal;
-      ss << defaultMsg << " '" << attrName
-         << "' : " << boost::apply_visitor(stringVisitor{}, defaultVal);
-      logging::INFO(ss.str());
-    } else {
-      ss << "Exception:\n" << e.what() << "\n";
-      ss << "ERROR: No default value specified for attribute '" << attrName
-         << "'. Aborting.";
-      logging::ERR(ss.str());
-      exit(-1);
-    }
+  // no attribute found, return default value and log it
+  if (raw == nullptr) {
+    LOG_INFO(defaultMsg + " '" + attrName +
+             "' : " + std::visit(stringVisitor{}, defaultVal));
+    return defaultVal;
   }
 
-  return result;
+  // attribute found, try to cast it to the requested type
+  const std::string attrVal(raw);
+  try {
+    if (type == "bool") {
+      if (attrVal == "1" || boost::iequals(attrVal, "true"))
+        return true;
+      if (attrVal == "0" || boost::iequals(attrVal, "false"))
+        return false;
+      throw std::invalid_argument("expected true/false/1/0");
+    }
+    if (type == "int")
+      return boost::lexical_cast<int>(attrVal);
+    if (type == "float")
+      return boost::lexical_cast<float>(attrVal);
+    if (type == "double")
+      return boost::lexical_cast<double>(attrVal);
+    if (type == "string")
+      return attrVal;
+  } catch (const std::exception&) {
+    throw HeliosException("Invalid value '" + attrVal + "' for attribute '" +
+                          attrName + "' of <" + element->Name() + "> at line " +
+                          std::to_string(element->GetLineNum()) +
+                          ": expected " + type + ".");
+  }
+
+  // unknown type
+  throw HeliosException("XmlUtils::getAttribute: unsupported type '" + type +
+                        "' for attribute '" + attrName + "'");
 }
 
 bool
@@ -439,23 +427,19 @@ XmlUtils::assertDocumentForAssetLoading(tinyxml2::XMLDocument& doc,
                                         std::string const& caller)
 {
   if (doc.Error()) {
+    std::stringstream ss;
     if (doc.ErrorID() == tinyxml2::XML_ERROR_FILE_NOT_FOUND) {
-      std::stringstream ss;
       ss << "File \"" << filename << "\" was not found at:\n"
          << "\"" << path << "\"\n"
          << "Thus, it is not possible to load the asset \"" << type << "\":\""
          << id << "\"";
-      logging::ERR(ss.str());
     } else {
-      std::stringstream ss;
       ss << "It was not possible to load the asset \"" << type << "\":\"" << id
          << "\"\n"
          << "At least not from file \"" << filename << "\" at:\n"
-         << "\"" << path << "\"";
-      logging::ERR(ss.str());
+         << "\"" << path << "\"\n"
+         << "XML error: " << doc.ErrorStr();
     }
-    std::stringstream ss;
-    ss << caller << " failed due to a document error";
     throw HeliosException(ss.str());
   }
   // Require XML declaration (e.g. <?xml version="1.0" ?>) as first node
@@ -465,10 +449,7 @@ XmlUtils::assertDocumentForAssetLoading(tinyxml2::XMLDocument& doc,
     ss << "XML document '" << filename << "' at '" << path
        << "' does not start with an XML declaration (<?xml ...?>). Not a "
           "standard XML file.";
-    logging::ERR(ss.str());
-    std::stringstream ss2;
-    ss2 << caller << " failed due to missing XML declaration.";
-    throw HeliosException(ss2.str());
+    throw HeliosException(ss.str());
   }
   // Basic structural validation: ensure document has a root element
   tinyxml2::XMLElement* root = doc.FirstChildElement();
@@ -476,10 +457,7 @@ XmlUtils::assertDocumentForAssetLoading(tinyxml2::XMLDocument& doc,
     std::stringstream ss;
     ss << "XML document '" << filename << "' at '" << path
        << "' does not contain a root element: empty XML file.";
-    logging::ERR(ss.str());
-    std::stringstream ss2;
-    ss2 << caller << " failed due to empty XML document.";
-    throw HeliosException(ss2.str());
+    throw HeliosException(ss.str());
   }
 
   // Require the root element to be <document>
@@ -488,10 +466,6 @@ XmlUtils::assertDocumentForAssetLoading(tinyxml2::XMLDocument& doc,
     ss << "XML document '" << filename << "' at '" << path
        << "' root element is <" << root->Name()
        << "> but expected <document>. Not a standard XML file.";
-    logging::ERR(ss.str());
-    std::stringstream ss2;
-    ss2 << caller << " failed due to unexpected root element <" << root->Name()
-        << ">.";
-    throw HeliosException(ss2.str());
+    throw HeliosException(ss.str());
   }
 }

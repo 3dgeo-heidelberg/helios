@@ -5,8 +5,8 @@
 #include <PulseTaskDropper.h>
 #include <PulseThreadPoolInterface.h>
 #include <Scanner.h>
-#include <SimulationCycleCallback.h>
 #include <SimulationStepLoop.h>
+#include <SurveyHooks.h>
 #ifdef DATA_ANALYTICS
 #include <dataanalytics/HDA_Recorder.h>
 #include <dataanalytics/HDA_StateJSONReporter.h>
@@ -14,7 +14,12 @@
 #include <SimulationPlayer.h>
 #include <SimulationReporter.h>
 
+#include <atomic>
 #include <chrono>
+#include <exception>
+#include <vector>
+
+class Scene;
 
 /**
  * @brief Class representing a simulation
@@ -58,6 +63,11 @@ protected:
    * @see Scanner
    */
   std::shared_ptr<Scanner> mScanner = nullptr;
+  /**
+   * @brief Scene used by the simulation
+   * @see Scene
+   */
+  Scene* mScene = nullptr;
 
   /**
    * @brief The handler for simulation steps, it also contains the discrete
@@ -66,10 +76,29 @@ protected:
   SimulationStepLoop stepLoop;
 
   /**
-   * @brief The callback frequency. It specifies how many steps must elapse
-   *  between consecutive callbacks
+   * @brief Hook registrations configured for this simulation.
    */
-  size_t callbackFrequency = 0;
+  std::vector<SurveyHookRegistration> hookRegistrations;
+  /**
+   * @brief 1-based simulation step index within current play.
+   */
+  uint64_t hookStepIndex = 0;
+  /**
+   * @brief 0-based play index within current Survey.run invocation.
+   */
+  uint32_t hookPlayIndex = 0;
+  /**
+   * @brief Hook failure flag set when any callback throws.
+   */
+  std::atomic<bool> hookFailed{ false };
+  /**
+   * @brief Captured callback exception to be rethrown after simulation joins.
+   */
+  std::exception_ptr hookException;
+  /**
+   * @brief Mutex guarding assignment of hookException.
+   */
+  std::mutex hookExceptionMutex;
 
   /**
    * @brief Mutex to handle simulation pause and iterations on a
@@ -136,15 +165,6 @@ protected:
    */
   std::string fixedGpsTimeStart = "";
   /**
-   * @brief Whether to use the legacy energy model (true) or not (false).
-   * @see EnergyModel
-   * @see BaseEnergyModel
-   * @see ImprovedEnergyModel
-   * @see ScanningDevice
-   * @see Simulation::prepareSimulation
-   */
-  bool legacyEnergyModel = false;
-  /**
    * @brief The report to generate reports about simulation
    * @see SimulationReporter
    */
@@ -156,6 +176,10 @@ public:
    */
   unsigned int mCurrentLegIndex = 0;
 
+  /**
+   * @brief Serial ID of leg at current simulation stage
+   */
+  unsigned int currentLegSerialId = 65535; // Default value for "no leg"
   /**
    * @brief Flag specifying if simulation output must be exported to a file
    *  (true) or not (false)
@@ -170,8 +194,6 @@ public:
    * @brief Flag specifying if simulation has finished (true) or not (false)
    */
   bool finished = false;
-
-  std::shared_ptr<SimulationCycleCallback> callback = nullptr;
 
   /**
    * @brief Simulation player to handle the simulation loop from the outside.
@@ -200,8 +222,7 @@ public:
   Simulation(int const parallelizationStrategy,
              std::shared_ptr<PulseThreadPoolInterface> pulseThreadPoolInterface,
              int const chunkSize,
-             std::string fixedGpsTimeStart = "",
-             bool const legacyEnergyModel = false);
+             std::string fixedGpsTimeStart = "");
 
   // ***  SIMULATION METHODS  *** //
   // **************************** //
@@ -218,6 +239,48 @@ public:
    * @brief Handle leg completion
    */
   virtual void onLegComplete() = 0;
+
+  /**
+   * @brief Register a hook for this simulation run.
+   */
+  void addHook(SurveyHookRegistration reg);
+  /**
+   * @brief Remove all configured hooks.
+   */
+  void clearHooks();
+  /**
+   * @brief Initialize hook state at start of a Survey.run invocation.
+   */
+  void initializeHooksForRun();
+  /**
+   * @brief Emit leg start hooks for currently active leg.
+   */
+  void emitLegStartHook();
+  /**
+   * @brief Emit leg end hooks for currently active leg.
+   */
+  void emitLegEndHook();
+  /**
+   * @brief Emit timed hooks for given simulation time.
+   */
+  void emitTimedHooks(double simTime_s);
+  /**
+   * @brief Emit a final periodic payload hook pass at leg completion.
+   *
+   * This currently flushes pending payload for periodic SINCE_LAST hooks.
+   */
+  void emitPeriodicTailHooks(double simTime_s);
+  /**
+   * @brief Dispatch one hook registration.
+   */
+  void dispatchHook(SurveyHookRegistration& reg, HookContext const& ctx);
+  /**
+   * @brief Enrich hook context with simulation-specific metadata.
+   *
+   * Base implementation is a no-op. Derived simulations can override this
+   * method to expose additional state through HookContext.
+   */
+  virtual void enrichHookContext(HookContext& ctx) const;
 
   /**
    * @brief Start the simmulation
@@ -259,6 +322,15 @@ public:
    */
   double calcCurrentGpsTime();
 
+  /**
+   * @brief Check whether a hook callback has failed.
+   */
+  inline bool hasHookFailure() const { return hookFailed.load(); }
+  /**
+   * @brief Return captured hook callback exception.
+   */
+  inline std::exception_ptr getHookException() const { return hookException; }
+
   // ***  GETTERS and SETTERS  *** //
   // ***************************** //
   /**
@@ -288,11 +360,23 @@ public:
    */
   void setScanner(std::shared_ptr<Scanner> scanner);
   /**
+   * @brief Set scene for the simulation
+   * @param scene New scene for the simulation
+   * @see Simulation::mScene
+   */
+  void setScene(Scene& scene);
+  /**
    * @brief Obtain simulation scanner
    * @return Simulation scanner
    * @see Simulation::mScanner
    */
   inline std::shared_ptr<Scanner> getScanner() { return this->mScanner; }
+  /**
+   * @brief Obtain simulation scene
+   * @return Simulation scene
+   * @see Simulation::mScene
+   */
+  Scene& getScene() const;
 
   /**
    * @brief Check if simulation is paused (true) or not (false)
@@ -322,28 +406,16 @@ public:
     stepLoop.setFrequency(simFrequency);
   }
   /**
-   * @brief Get the callback frequency. It is, how many steps must elapse
-   *  between consecutive callbacks
-   * @return Callback frequency
-   * @see Simulation::callbackFrequency
-   * @see Simulation::setCallbackFrequency
-   */
-  inline size_t getCallbackFrequency() const { return callbackFrequency; }
-  /**
-   * @brief Set the new callback frequency
-   * @param callbackFrequency New callback frequency
-   * @see Simulation::callbackFrequency
-   * @see Simulation::getCallbackFrequency
-   */
-  inline void setCallbackFrequency(size_t const callbackFrequency)
-  {
-    this->callbackFrequency = callbackFrequency;
-  }
-  /**
    * @brief Get the simulation step loop of the simulation
    * @return The simulation's step loop
    * @see Simulation:stepLoop
    * @see SimulationStepLoop
    */
   SimulationStepLoop& getStepLoop() { return stepLoop; }
+
+  int getCurrentLegSerialId() const
+  {
+    return currentLegSerialId == 65535 ? -1
+                                       : static_cast<int>(currentLegSerialId);
+  }
 };

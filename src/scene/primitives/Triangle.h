@@ -13,27 +13,7 @@
 class Triangle : public Primitive
 {
 private:
-  // ***  SERIALIZATION  *** //
   // *********************** //
-  friend class boost::serialization::access;
-  /**
-   * @brief Serialize a Triangle to a stream of bytes
-   * @tparam Archive Type of rendering
-   * @param ar Specific rendering for the stream of bytes
-   * @param version Version number for the Triangle
-   */
-  template<typename Archive>
-  void serialize(Archive& ar, const unsigned int version)
-  {
-    boost::serialization::void_cast_register<Triangle, Primitive>();
-    ar& boost::serialization::base_object<Primitive>(*this);
-    ar & faceNormal;
-    ar & e1 & e2 & v0;
-    ar & faceNormalSet;
-    ar & eps;
-    // ar &aabb;  // Not needed because it is built on construction
-    // ar &verts;  // Not needed because they are in save/load construct
-  }
 
 protected:
   // ***  ATTRIBUTES  *** //
@@ -118,6 +98,10 @@ public:
   double getIncidenceAngle_rad(const glm::dvec3& rayOrigin,
                                const glm::dvec3& rayDir,
                                const glm::dvec3& intersectionPoint) override;
+  /** Cosine of the smaller incidence angle; rayDir must be normalized. */
+  double getIncidenceAngleCosine(const glm::dvec3& rayOrigin,
+                                 const glm::dvec3& rayDir,
+                                 const glm::dvec3& intersectionPoint) override;
   /**
    * @see Primitive::getRayIntersection
    */

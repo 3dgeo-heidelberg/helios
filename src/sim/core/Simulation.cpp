@@ -1,14 +1,14 @@
-#include "logging.hpp"
 #include <HeliosException.h>
 #include <iostream>
-
-#include <chrono>
-using namespace std::chrono;
+#include <logger_core.hpp>
 
 #include "AbstractDetector.h"
+#include <HeliosException.h>
+#include <chrono>
 #include <platform/InterpolatedMovingPlatform.h>
 #include <platform/InterpolatedMovingPlatformEgg.h>
 #include <scanner/BuddingScanningPulseProcess.h>
+#include <scene/Scene.h>
 #include <scene/dynamic/DynScene.h>
 #ifdef DATA_ANALYTICS
 #include <dataanalytics/HDA_SimStepRecorder.h>
@@ -18,9 +18,47 @@ using helios::analytics::HDA_StateJSONReporter;
 #endif
 
 #include "Simulation.h"
-#include <DateTimeUtils.h>
 #include <TimeWatcher.h>
 #include <filems/facade/FMSFacade.h>
+
+#include <algorithm>
+#include <ctime>
+#include <stdexcept>
+
+namespace {
+// Convert a UTC "YYYY-MM-DD hh:mm:ss" string to seconds since the Unix epoch.
+long
+dateTimeStrToSeconds(const std::string& str)
+{
+  std::tm t{};
+  t.tm_year = std::stoi(str.substr(0, 4)) - 1900;
+  t.tm_mon = std::stoi(str.substr(5, 2)) - 1;
+  t.tm_mday = std::stoi(str.substr(8, 2));
+  t.tm_hour = std::stoi(str.substr(11, 2));
+  t.tm_min = std::stoi(str.substr(14, 2));
+  t.tm_sec = std::stoi(str.substr(17, 2));
+
+#ifdef _WIN32
+  std::time_t const tt = _mkgmtime(&t);
+#else
+  std::time_t const tt = timegm(&t);
+#endif
+
+  return std::chrono::duration_cast<std::chrono::seconds>(
+           std::chrono::system_clock::from_time_t(tt).time_since_epoch())
+    .count();
+}
+
+std::string
+resolveMeasurementOutputPath(const std::shared_ptr<Scanner>& scanner,
+                             bool const exportToFile)
+{
+  if (!exportToFile || scanner == nullptr || scanner->fms == nullptr) {
+    return "";
+  }
+  return scanner->fms->write.getMeasurementWriterOutputPath().string();
+}
+}
 
 // ***  CONSTRUCTION / DESTRUCTION  *** //
 // ************************************ //
@@ -28,14 +66,12 @@ Simulation::Simulation(
   int const parallelizationStrategy,
   std::shared_ptr<PulseThreadPoolInterface> pulseThreadPoolInterface,
   int chunkSize,
-  std::string fixedGpsTimeStart,
-  bool const legacyEnergyModel)
+  std::string fixedGpsTimeStart)
   : parallelizationStrategy(parallelizationStrategy)
   , threadPool(pulseThreadPoolInterface)
   , taskDropper(chunkSize)
   , stepLoop([&]() -> void { doSimStep(); })
   , fixedGpsTimeStart(fixedGpsTimeStart)
-  , legacyEnergyModel(legacyEnergyModel)
   , reporter(*this)
 {
   currentGpsTime_ns = calcCurrentGpsTime();
@@ -54,9 +90,9 @@ Simulation::prepareSimulation(int simFrequency_hz)
     this->mScanner->getPulseFreq_Hz());
 
   // Prepare scanner
-  this->mScanner->prepareSimulation(legacyEnergyModel);
+  this->mScanner->prepareSimulation();
   this->mScanner->buildScanningPulseProcess(
-    parallelizationStrategy, taskDropper, threadPool);
+    parallelizationStrategy, taskDropper, threadPool, getScene());
 
   // Prepare simulation
   setSimFrequency(this->mScanner->getPulseFreq_Hz());
@@ -64,13 +100,13 @@ Simulation::prepareSimulation(int simFrequency_hz)
   stepGpsTime_ns = 1000000000. * stepLoop.getPeriod();
 
   // Prepare scene (mostly for dynamic scenes)
-  mScanner->platform->scene->prepareSimulation(simFrequency_hz);
+  getScene().prepareSimulation(simFrequency_hz);
 }
 
 void
 Simulation::doSimStep()
 {
-  if (mScanner->getMaxDuration() > 0.0 && maxDurationDeferredUntilFirstPulse) {
+  if (mScanner->hasMaxDuration() && maxDurationDeferredUntilFirstPulse) {
     int const currentPulseNumber = mScanner->getCurrentPulseNumber();
     if (currentPulseNumber <= maxDurationStartPulseNumber) {
       // Keep elapsed maxDuration_s at ~0 until first pulse is emitted.
@@ -90,7 +126,7 @@ Simulation::doSimStep()
     std::stringstream ss;
     ss << "Max duration reached (" << elapsed_s
        << " s >= " << mScanner->getMaxDuration() << " s). Ending leg.";
-    logging::INFO(ss.str());
+    LOG_INFO(ss.str());
     onLegComplete();
     return;
   }
@@ -99,13 +135,13 @@ Simulation::doSimStep()
      mScanner->getScannerHead(0)->getRotatePerSec_rad() == 0.0);
 
   // warn user if no movement nor rotation and no max duration
-  if (noMovementOrRotation && mScanner->getMaxDuration() < 0.0) {
+  if (noMovementOrRotation && !mScanner->hasMaxDuration()) {
     std::stringstream ss;
     ss << "ERROR: No platform movement, scanner head rotation or maximum "
           "duration set.\n"
        << "Simulation would run indefinitely. To avoid this, simulation is "
           "aborted.";
-    logging::ERR(ss.str());
+    LOG_ERR(ss.str());
     throw HeliosException(ss.str());
   }
 
@@ -117,11 +153,340 @@ Simulation::doSimStep()
   }
   // Perform simulation step
   mScanner->platform->doSimStep(mScanner->getPulseFreq_Hz());
-  mScanner->doSimStep(mCurrentLegIndex, currentGpsTime_ns);
-  mScanner->platform->scene->doSimStep();
+  mScanner->doSimStep(currentLegSerialId, currentGpsTime_ns, getScene());
+  getScene().doSimStep();
   currentGpsTime_ns += stepGpsTime_ns;
   if (currentGpsTime_ns > 604800000000000.)
     currentGpsTime_ns -= 604800000000000.;
+}
+
+void
+Simulation::addHook(SurveyHookRegistration reg)
+{
+  hookRegistrations.push_back(std::move(reg));
+}
+
+void
+Simulation::clearHooks()
+{
+  hookRegistrations.clear();
+}
+
+void
+Simulation::initializeHooksForRun()
+{
+  hookStepIndex = 0;
+  hookPlayIndex = 0;
+  hookFailed.store(false);
+
+  {
+    std::lock_guard<std::mutex> lock(hookExceptionMutex);
+    hookException = nullptr;
+  }
+
+  for (auto& reg : hookRegistrations) {
+    reg.firedOnce = false;
+    reg.nextFire_s = reg.simTime_s;
+    reg.lastMeasurementIndex = 0;
+    reg.lastTrajectoryIndex = 0;
+  }
+}
+
+void
+Simulation::emitLegStartHook()
+{
+  if (hookRegistrations.empty()) {
+    return;
+  }
+
+  hookPlayIndex = (simPlayer != nullptr)
+                    ? static_cast<uint32_t>(simPlayer->getNumComputedPlays())
+                    : 0;
+
+  double const simTime_s = stepLoop.getCurrentTime();
+  for (auto& reg : hookRegistrations) {
+    if (reg.point != HookPoint::LEG_START) {
+      continue;
+    }
+
+    HookContext ctx;
+    ctx.point = HookPoint::LEG_START;
+    ctx.stepIndex = hookStepIndex;
+    ctx.playIndex = hookPlayIndex;
+    ctx.legIndex = getCurrentLegSerialId();
+    ctx.simTime_s = simTime_s;
+    ctx.gpsTime_s = currentGpsTime_ns * 1e-9;
+    ctx.outputPath = resolveMeasurementOutputPath(mScanner, exportToFile);
+    ctx.scheduledTime_s = simTime_s;
+    ctx.lag_s = 0.0;
+    enrichHookContext(ctx);
+
+    dispatchHook(reg, ctx);
+    if (hasHookFailure()) {
+      return;
+    }
+  }
+}
+
+void
+Simulation::emitLegEndHook()
+{
+  if (hookRegistrations.empty()) {
+    return;
+  }
+
+  hookPlayIndex = (simPlayer != nullptr)
+                    ? static_cast<uint32_t>(simPlayer->getNumComputedPlays())
+                    : 0;
+
+  double const simTime_s = stepLoop.getCurrentTime();
+  for (auto& reg : hookRegistrations) {
+    if (reg.point != HookPoint::LEG_END) {
+      continue;
+    }
+
+    HookContext ctx;
+    ctx.point = HookPoint::LEG_END;
+    ctx.stepIndex = hookStepIndex;
+    ctx.playIndex = hookPlayIndex;
+    ctx.legIndex = getCurrentLegSerialId();
+    ctx.simTime_s = simTime_s;
+    ctx.gpsTime_s = currentGpsTime_ns * 1e-9;
+    ctx.outputPath = resolveMeasurementOutputPath(mScanner, exportToFile);
+    ctx.scheduledTime_s = simTime_s;
+    ctx.lag_s = 0.0;
+    enrichHookContext(ctx);
+
+    dispatchHook(reg, ctx);
+    if (hasHookFailure()) {
+      return;
+    }
+  }
+}
+
+void
+Simulation::emitTimedHooks(double simTime_s)
+{
+  if (hookRegistrations.empty()) {
+    return;
+  }
+
+  hookPlayIndex = (simPlayer != nullptr)
+                    ? static_cast<uint32_t>(simPlayer->getNumComputedPlays())
+                    : 0;
+
+  for (auto& reg : hookRegistrations) {
+    if (reg.point == HookPoint::SIM_TIME_ONCE) {
+      if (reg.firedOnce || simTime_s < reg.simTime_s) {
+        continue;
+      }
+
+      HookContext ctx;
+      ctx.point = HookPoint::SIM_TIME_ONCE;
+      ctx.stepIndex = hookStepIndex;
+      ctx.playIndex = hookPlayIndex;
+      ctx.legIndex = getCurrentLegSerialId();
+      ctx.simTime_s = simTime_s;
+      ctx.gpsTime_s = currentGpsTime_ns * 1e-9;
+      ctx.outputPath = resolveMeasurementOutputPath(mScanner, exportToFile);
+      ctx.scheduledTime_s = reg.simTime_s;
+      ctx.lag_s = simTime_s - reg.simTime_s;
+      enrichHookContext(ctx);
+
+      dispatchHook(reg, ctx);
+      if (hasHookFailure()) {
+        return;
+      }
+      reg.firedOnce = true;
+      continue;
+    }
+
+    if (reg.point == HookPoint::SIM_TIME_PERIODIC) {
+      if (reg.period_s <= 0.0 || simTime_s < reg.nextFire_s) {
+        continue;
+      }
+
+      double const scheduledTime_s = reg.nextFire_s;
+
+      HookContext ctx;
+      ctx.point = HookPoint::SIM_TIME_PERIODIC;
+      ctx.stepIndex = hookStepIndex;
+      ctx.playIndex = hookPlayIndex;
+      ctx.legIndex = getCurrentLegSerialId();
+      ctx.simTime_s = simTime_s;
+      ctx.gpsTime_s = currentGpsTime_ns * 1e-9;
+      ctx.outputPath = resolveMeasurementOutputPath(mScanner, exportToFile);
+      ctx.scheduledTime_s = scheduledTime_s;
+      ctx.lag_s = simTime_s - scheduledTime_s;
+      enrichHookContext(ctx);
+
+      dispatchHook(reg, ctx);
+      if (hasHookFailure()) {
+        return;
+      }
+      reg.nextFire_s += reg.period_s;
+    }
+  }
+}
+
+void
+Simulation::emitPeriodicTailHooks(double simTime_s)
+{
+  if (hookRegistrations.empty()) {
+    return;
+  }
+
+  hookPlayIndex = (simPlayer != nullptr)
+                    ? static_cast<uint32_t>(simPlayer->getNumComputedPlays())
+                    : 0;
+
+  for (auto& reg : hookRegistrations) {
+    if (reg.point != HookPoint::SIM_TIME_PERIODIC ||
+        reg.endOfLegPolicy == HookEndOfLegPolicy::NONE) {
+      continue;
+    }
+
+    bool shouldFlush = true;
+    if (reg.payload == HookPayload::SINCE_LAST) {
+      shouldFlush = true;
+      if (mScanner != nullptr && mScanner->allMeasurements != nullptr &&
+          mScanner->allTrajectories != nullptr &&
+          mScanner->allMeasurementsMutex != nullptr) {
+        std::unique_lock<std::mutex> lock(*mScanner->allMeasurementsMutex);
+        shouldFlush =
+          reg.lastMeasurementIndex < mScanner->allMeasurements->size() ||
+          reg.lastTrajectoryIndex < mScanner->allTrajectories->size();
+      }
+    }
+
+    if (shouldFlush) {
+      HookContext ctx;
+      ctx.point = HookPoint::SIM_TIME_PERIODIC;
+      ctx.stepIndex = hookStepIndex;
+      ctx.playIndex = hookPlayIndex;
+      ctx.legIndex = getCurrentLegSerialId();
+      ctx.simTime_s = simTime_s;
+      ctx.gpsTime_s = currentGpsTime_ns * 1e-9;
+      ctx.outputPath = resolveMeasurementOutputPath(mScanner, exportToFile);
+      ctx.scheduledTime_s = simTime_s;
+      ctx.lag_s = 0.0;
+      enrichHookContext(ctx);
+
+      dispatchHook(reg, ctx);
+      if (hasHookFailure()) {
+        return;
+      }
+    }
+
+    if (reg.endOfLegPolicy == HookEndOfLegPolicy::FLUSH_AND_RESET &&
+        reg.period_s > 0.0) {
+      reg.nextFire_s = simTime_s + reg.period_s;
+    }
+  }
+}
+
+void
+Simulation::enrichHookContext(HookContext& ctx) const
+{
+  (void)ctx;
+}
+
+void
+Simulation::dispatchHook(SurveyHookRegistration& reg, HookContext const& ctx)
+{
+  if (hasHookFailure() || !reg.fn) {
+    return;
+  }
+
+  if (reg.barrier && mScanner != nullptr) {
+    mScanner->flushPendingPulseTasks();
+  }
+
+  HookContext localCtx = ctx;
+  std::vector<Measurement> pointsPayload;
+  std::vector<Trajectory> trajectoriesPayload;
+  std::vector<Measurement> const* pointsPayloadPtr = nullptr;
+  std::vector<Trajectory> const* trajectoriesPayloadPtr = nullptr;
+  std::size_t nextMeasurementIndex = reg.lastMeasurementIndex;
+  std::size_t nextTrajectoryIndex = reg.lastTrajectoryIndex;
+
+  bool const needsPayload = reg.payload != HookPayload::METADATA_ONLY;
+  bool const canSnapshot = mScanner != nullptr &&
+                           mScanner->allMeasurements != nullptr &&
+                           mScanner->allTrajectories != nullptr &&
+                           mScanner->allMeasurementsMutex != nullptr;
+
+  if (needsPayload && !canSnapshot) {
+    {
+      std::lock_guard<std::mutex> lock(hookExceptionMutex);
+      if (!hookException) {
+        hookException = std::make_exception_ptr(
+          std::runtime_error("Hook payload requested but scanner tracking "
+                             "buffers are unavailable."));
+      }
+    }
+    hookFailed.store(true);
+    stop();
+    return;
+  }
+
+  if (canSnapshot) {
+    std::unique_lock<std::mutex> lock(*mScanner->allMeasurementsMutex);
+
+    std::size_t const totalPoints = mScanner->allMeasurements->size();
+    std::size_t const totalTrajectories = mScanner->allTrajectories->size();
+
+    localCtx.totalPoints = totalPoints;
+    localCtx.totalTrajectories = totalTrajectories;
+
+    if (reg.payload == HookPayload::SINCE_LAST) {
+      std::size_t const firstPoint =
+        std::min(reg.lastMeasurementIndex, totalPoints);
+      std::size_t const firstTrajectory =
+        std::min(reg.lastTrajectoryIndex, totalTrajectories);
+
+      pointsPayload.assign(mScanner->allMeasurements->cbegin() + firstPoint,
+                           mScanner->allMeasurements->cend());
+      trajectoriesPayload.assign(mScanner->allTrajectories->cbegin() +
+                                   firstTrajectory,
+                                 mScanner->allTrajectories->cend());
+
+      nextMeasurementIndex = totalPoints;
+      nextTrajectoryIndex = totalTrajectories;
+      pointsPayloadPtr = &pointsPayload;
+      trajectoriesPayloadPtr = &trajectoriesPayload;
+    } else if (reg.payload == HookPayload::ALL_POINTS) {
+      pointsPayload.assign(mScanner->allMeasurements->cbegin(),
+                           mScanner->allMeasurements->cend());
+      trajectoriesPayload.assign(mScanner->allTrajectories->cbegin(),
+                                 mScanner->allTrajectories->cend());
+
+      pointsPayloadPtr = &pointsPayload;
+      trajectoriesPayloadPtr = &trajectoriesPayload;
+    }
+  }
+
+  localCtx.payloadPoints =
+    pointsPayloadPtr != nullptr ? pointsPayload.size() : 0;
+  localCtx.payloadTrajectories =
+    trajectoriesPayloadPtr != nullptr ? trajectoriesPayload.size() : 0;
+
+  try {
+    reg.fn(localCtx, pointsPayloadPtr, trajectoriesPayloadPtr);
+    if (reg.payload == HookPayload::SINCE_LAST) {
+      reg.lastMeasurementIndex = nextMeasurementIndex;
+      reg.lastTrajectoryIndex = nextTrajectoryIndex;
+    }
+  } catch (...) {
+    {
+      std::lock_guard<std::mutex> lock(hookExceptionMutex);
+      if (!hookException) {
+        hookException = std::current_exception();
+      }
+    }
+    hookFailed.store(true);
+    stop();
+  }
 }
 
 void
@@ -143,15 +508,6 @@ void
 Simulation::shutdown()
 {
   finished = true;
-  if (callback != nullptr && getCallbackFrequency() > 0) {
-    std::string const mwOutPath =
-      (exportToFile)
-        ? mScanner->fms->write.getMeasurementWriterOutputPath().string()
-        : "";
-    std::unique_lock<std::mutex> lock(*mScanner->cycleMeasurementsMutex);
-    (*callback)(
-      *mScanner->cycleMeasurements, *mScanner->cycleTrajectories, mwOutPath);
-  }
 }
 
 void
@@ -162,8 +518,9 @@ Simulation::start()
 
   // Prepare to execute the main loop of simulation
   prepareSimulation(mScanner->getPulseFreq_Hz());
-  timeStart_ns =
-    duration_cast<nanoseconds>(system_clock::now().time_since_epoch());
+  initializeHooksForRun();
+  timeStart_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
+    std::chrono::system_clock::now().time_since_epoch());
   maxDurationStartGpsTime_ns = currentGpsTime_ns;
   maxDurationDeferredUntilFirstPulse = false;
   maxDurationStartPulseNumber = mScanner->getCurrentPulseNumber();
@@ -176,26 +533,44 @@ Simulation::start()
 
   // Play simulation
   simPlayer = std::make_unique<SimulationPlayer>(*this);
+  if (simPlayer->hasPendingPlays()) {
+    emitLegStartHook();
+  }
   int simLoopIndex = 0;
   std::stringstream ss;
   while (simPlayer->hasPendingPlays()) {
+    hookPlayIndex = static_cast<uint32_t>(simPlayer->getNumComputedPlays());
+    hookStepIndex = 0;
+    for (auto& reg : hookRegistrations) {
+      if (reg.point == HookPoint::SIM_TIME_ONCE ||
+          reg.point == HookPoint::SIM_TIME_PERIODIC) {
+        reg.firedOnce = false;
+        reg.nextFire_s = reg.simTime_s;
+      }
+    }
+
     ss.str("");
     ss << "Starting simulation loop " << simLoopIndex + 1 << " ...";
-    logging::INFO(ss.str());
+    LOG_INFO(ss.str());
     doSimLoop(
 #ifdef DATA_ANALYTICS
       ssr
 #endif
     );
+
+    if (hasHookFailure()) {
+      break;
+    }
+
     // NOTE there is no need for a sync. barrier after the last iteration
     // because end of simulation will handle it.
     ss.str("");
     ss << "Finishing simulation loop " << simLoopIndex + 1 << " ...";
-    logging::INFO(ss.str());
+    LOG_INFO(ss.str());
     simPlayer->endPlay();
     ss.str("");
     ss << "Finished simulation loop " << simLoopIndex + 1 << ".";
-    logging::INFO(ss.str());
+    LOG_INFO(ss.str());
     ++simLoopIndex;
   }
   simPlayer = nullptr;
@@ -208,8 +583,8 @@ Simulation::start()
 
   // Finish the main loop of the simulation
   std::chrono::nanoseconds timeMainLoopFinish =
-    duration_cast<std::chrono::nanoseconds>(
-      system_clock::now().time_since_epoch());
+    std::chrono::duration_cast<std::chrono::nanoseconds>(
+      std::chrono::system_clock::now().time_since_epoch());
   double const seconds =
     ((double)(timeMainLoopFinish - timeStart_ns).count()) / 1000000000.0;
   reporter.preFinishReport(seconds);
@@ -217,8 +592,8 @@ Simulation::start()
 
   // End of simulation report
   std::chrono::nanoseconds const timeFinishAll =
-    duration_cast<std::chrono::nanoseconds>(
-      system_clock::now().time_since_epoch());
+    std::chrono::duration_cast<std::chrono::nanoseconds>(
+      std::chrono::system_clock::now().time_since_epoch());
   double const secondsAll =
     ((double)(timeFinishAll - timeStart_ns).count()) / 1000000000.0;
   reporter.postFinishReport(secondsAll);
@@ -226,6 +601,18 @@ Simulation::start()
   // Shutdown the simulation (e.g. close all file output streams. Implemented in
   // derived classes.)
   shutdown();
+
+  if (hasHookFailure()) {
+    std::exception_ptr ex;
+    {
+      std::lock_guard<std::mutex> lock(hookExceptionMutex);
+      ex = hookException;
+    }
+    if (ex) {
+      std::rethrow_exception(ex);
+    }
+    throw std::runtime_error("Simulation hook callback failed.");
+  }
 }
 
 void
@@ -238,32 +625,20 @@ Simulation::doSimLoop(
 #ifdef DATA_ANALYTICS
   HDA_SimStepRecorder& ssr = static_cast<HDA_SimStepRecorder&>(_ssr);
 #endif
-  size_t iter = 1;
   // Execute the main loop of the simulation
   while (!isStopped()) {
-    if (iter == 1) { // TODO Pending : Does this lock make sense?
-      std::unique_lock<std::mutex> lock(mutex);
-    }
-
     stepLoop.doStep();
-
-    iter++;
-    if (iter - 1 == getCallbackFrequency()) { // TODO Pending : iter-1 by iter?
-      if (callback != nullptr) {
-        std::string const mwOutPath =
-          (exportToFile)
-            ? mScanner->fms->write.getMeasurementWriterOutputPath().string()
-            : "";
-        std::unique_lock<std::mutex> lock(*mScanner->cycleMeasurementsMutex);
-        (*callback)(*mScanner->cycleMeasurements,
-                    *mScanner->cycleTrajectories,
-                    mwOutPath);
-        mScanner->cycleMeasurements->clear();
-        mScanner->cycleTrajectories->clear();
-      }
-      iter = 1;
-      condvar.notify_all();
+    if (hasHookFailure()) {
+      break;
     }
+
+    ++hookStepIndex;
+    emitTimedHooks(stepLoop.getCurrentTime());
+    if (hasHookFailure()) {
+      break;
+    }
+
+    condvar.notify_all();
 
 #ifdef DATA_ANALYTICS
     ssr.record();
@@ -283,14 +658,15 @@ Simulation::calcCurrentGpsTime()
     if (fixedGpsTimeStart != "") {
       if (fixedGpsTimeStart.find(":") != std::string::npos) {
         // "YYYY-MM-DD hh:mm:ss"
-        now = DateTimeUtils::dateTimeStrToSeconds(fixedGpsTimeStart);
+        now = dateTimeStrToSeconds(fixedGpsTimeStart);
       } else {
         now = std::stol(fixedGpsTimeStart);
       }
     } else {
       // Calc GPS time for non fixed start time
-      now =
-        duration_cast<seconds>(system_clock::now().time_since_epoch()).count();
+      now = std::chrono::duration_cast<std::chrono::seconds>(
+              std::chrono::system_clock::now().time_since_epoch())
+              .count();
     }
   } catch (std::exception& ex) {
     std::stringstream ss;
@@ -299,7 +675,7 @@ Simulation::calcCurrentGpsTime()
        << "empty string \n"
        << "or a datetime with EXACT format: \"YYYY-MM-DD hh:mm:ss\" "
        << "(Don't forget the quotes)";
-    logging::ERR(ss.str());
+    LOG_ERR(ss.str());
     throw ex;
   }
 
@@ -323,9 +699,9 @@ Simulation::setSimSpeedFactor(double factor)
 
   this->mSimSpeedFactor = factor;
 
-  stringstream ss;
+  std::stringstream ss;
   ss << "Simulation speed set to " << mSimSpeedFactor;
-  logging::INFO(ss.str());
+  LOG_INFO(ss.str());
 }
 
 void
@@ -335,7 +711,22 @@ Simulation::setScanner(std::shared_ptr<Scanner> scanner)
     return;
   }
 
-  logging::INFO("Simulation: Scanner changed!");
+  LOG_INFO("Simulation: Scanner changed!");
 
   this->mScanner = std::shared_ptr<Scanner>(scanner);
+}
+
+void
+Simulation::setScene(Scene& scene)
+{
+  this->mScene = &scene;
+}
+
+Scene&
+Simulation::getScene() const
+{
+  if (mScene == nullptr) {
+    throw HeliosException("Simulation has no scene assigned");
+  }
+  return *mScene;
 }

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <filems/facade/FMSFacade.h>
+#include <filems/util/LasIntensitySettings.h>
 #include <sim/comps/Survey.h>
 
 #include <memory>
@@ -15,6 +16,8 @@ namespace filems {
  */
 class FMSFacadeFactory
 {
+  LasIntensitySettings intensity;
+
 public:
   // ***  CONSTRUCTION / DESTRUCTION  *** //
   // ************************************ //
@@ -22,6 +25,10 @@ public:
    * @brief Default constructor for FMS facade factory
    */
   FMSFacadeFactory() = default;
+  explicit FMSFacadeFactory(LasIntensitySettings intensity)
+    : intensity(intensity)
+  {
+  }
   virtual ~FMSFacadeFactory() = default;
 
   // ***  BUILD METHODS  *** //
@@ -33,8 +40,8 @@ public:
    * @param lasOutput Flag to specify LAS output format. True implies using
    *  LAS output format, false implies don't
    * @param las10 Flag to specify that the output format must be LAS v1.0.
-   * @param zipOutput Flag to specify output zipping. True implies output
-   *  will be zipped, false means it will not
+   * @param zipOutput Flag to specify compressed LAS output (LAZ). It only
+   *  applies when LAS output is enabled.
    * @param splitByChannel Flag to specify whether the measurements must be
    *  split by channel (True) or not (False). If True, then each scanning
    *  device will be written to a different file even for the same leg.

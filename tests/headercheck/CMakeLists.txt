@@ -7,9 +7,10 @@ if(HELIOS_HEADERCHECK)
   foreach(header ${helios_headers})
     # Check that this is not from the pybinds subdirectory. We excllude that directory
     # as it would complicate this logic to link properly against the Python standard library.
-    string(FIND "${header}" "pybinds" pybind_index)
+    string(FIND "${header}" "src/pybinds" pybind_index)
+    string(FIND "${header}" "src/python" python_index)
     string(FIND "${header}" "src/test" test_index)
-    if((pybind_index EQUAL -1) AND (test_index EQUAL -1))
+    if((pybind_index EQUAL -1) AND (python_index EQUAL -1) AND (test_index EQUAL -1))
       get_filename_component(header_name ${header} NAME)
       string(REPLACE ".h" "" header_name ${header_name})
       string(REPLACE ".hpp" "" header_name ${header_name})

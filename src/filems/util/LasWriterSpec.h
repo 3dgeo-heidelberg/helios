@@ -1,10 +1,11 @@
 #pragma once
 
+#include <filems/util/LasIntensitySettings.h>
 #include <helios_version.h>
 
 #include <glm/glm.hpp>
 #include <laswriter.hpp>
-#include <logging.hpp>
+#include <logger_core.hpp>
 
 #include <memory>
 #include <sstream>
@@ -54,7 +55,7 @@ public:
    *  \frac{1}{\textrm{scaleFactor}}
    * \f]
    */
-  double scaleFactorInverse;
+  double scaleFactorInverse = 0.0;
   /**
    * @brief Offset for coordinates
    *
@@ -63,67 +64,42 @@ public:
    * \f]
    */
   glm::dvec3 offset;
-  /**
-   * @brief Minimum value for intensity. Values less than this will be
-   * clipped to minIntensity.
-   */
-  double minIntensity;
-  /**
-   * @brief Maximum value for intensity. Values greater than this will be
-   * clipped to maxIntensity.
-   */
-  double maxIntensity;
-  /**
-   * @brief The difference between max and min intensity.
-   *
-   * \f[
-   *  \Delta_{I} = I_{max} - I_{min}
-   * \f]
-   */
-  double deltaIntensity;
-  /**
-   * @brief Precomputed intensity coefficient
-   *
-   * \f[
-   *  I_{c} = \frac{65535}{\Delta_{I}}
-   * \f]
-   *
-   * \f$65535\f$ comes from \f$2^{16} - 1\f$ as LAS standard defines 16 bits
-   * to store intensity
-   */
-  double intensityCoefficient;
+  LasIntensitySettings intensity;
   /**
    * @brief Index of echo width attribute in LAS header definition
    */
-  I32 ewAttrIdx;
+  I32 ewAttrIdx = -1;
   /**
    * @brief Index of full wave index attribute in LAS header definition
    */
-  I32 fwiAttrIdx;
+  I32 fwiAttrIdx = -1;
   /**
    * @brief Index of hit object ID attribute in LAS header definition
    */
-  I32 hoiAttrIdx;
+  I32 hoiAttrIdx = -1;
   /**
    * @brief Index of helios amplitude attribute in LAS header definition
    */
-  I32 ampAttrIdx;
+  I32 ampAttrIdx = -1;
   /**
    * @brief Echo width attribute start (LAS extra bytes format)
    */
-  I32 ewAttrStart;
+  I32 ewAttrStart = -1;
   /**
    * @brief Full wave index attribute start (LAS extra bytes format)
    */
-  I32 fwiAttrStart;
+  I32 fwiAttrStart = -1;
   /**
    * @brief Hit object ID attribute start (LAS extra bytes format)
    */
-  I32 hoiAttrStart;
+  I32 hoiAttrStart = -1;
   /**
    * @brief Helios amplitude attribute start (LAS extra bytes format)
    */
-  I32 ampAttrStart;
+  I32 ampAttrStart = -1;
+  bool writeHitObjectClass = false;
+  I32 hocAttrIdx = -1;
+  I32 hocAttrStart = -1;
 
   // ***  CONSTRUCTION / DESTRUCTION  *** //
   // ************************************ //
@@ -137,18 +113,16 @@ public:
    *  LAS)
    * @see LasWriterSpec::scaleFactor
    * @see LasWriterSpec::ofset
-   * @see LasWriterSpec::minIntensity
-   * @see LasWriterSpec::deltaIntensity
    */
   explicit LasWriterSpec(const std::string& path,
                          double const scaleFactor = 0.0001,
                          glm::dvec3 const offset = glm::dvec3(0, 0, 0),
-                         double const minIntensity = 0.0,
-                         double const deltaIntensity = 1000000.0)
+                         LasIntensitySettings intensity = {},
+                         bool const writeHitObjectClass = false)
     : scaleFactor(scaleFactor)
     , offset(offset)
-    , minIntensity(minIntensity)
-    , deltaIntensity(deltaIntensity)
+    , intensity(intensity)
+    , writeHitObjectClass(writeHitObjectClass)
   {
   }
   /**
@@ -161,10 +135,7 @@ public:
     scaleFactor = lws.scaleFactor;
     scaleFactorInverse = lws.scaleFactorInverse;
     offset = lws.offset;
-    minIntensity = lws.minIntensity;
-    maxIntensity = lws.maxIntensity;
-    deltaIntensity = lws.deltaIntensity;
-    intensityCoefficient = lws.intensityCoefficient;
+    intensity = lws.intensity;
     ewAttrIdx = lws.ewAttrIdx;
     fwiAttrIdx = lws.fwiAttrIdx;
     hoiAttrIdx = lws.hoiAttrIdx;
@@ -173,6 +144,9 @@ public:
     fwiAttrStart = lws.fwiAttrStart;
     hoiAttrStart = lws.hoiAttrStart;
     ampAttrStart = lws.ampAttrStart;
+    writeHitObjectClass = lws.writeHitObjectClass;
+    hocAttrIdx = lws.hocAttrIdx;
+    hocAttrStart = lws.hocAttrStart;
   }
   virtual ~LasWriterSpec() = default;
 
@@ -186,8 +160,6 @@ public:
     // Prepare
     std::stringstream ss;
     scaleFactorInverse = 1.0 / scaleFactor;
-    maxIntensity = minIntensity + deltaIntensity;
-    intensityCoefficient = 65535.0 / deltaIntensity;
 
     // Build header
     ss << "HELIOS++V" << HELIOS_VERSION;
@@ -244,29 +216,28 @@ public:
    */
   void addExtraAttributes()
   {
-    // Extra bytes
-    ewAttrIdx = -1;
-    fwiAttrIdx = -1;
-    hoiAttrIdx = -1;
-    ampAttrIdx = -1;
-    try {
-      I32 ewType = 9;  // double
-      I32 fwiType = 5; // int
-      I32 hoiType = 5; // int
-      I32 ampType = 9; // double
-      LASattribute ewAttr(ewType, "echo_width", "Helios++ echo width");
-      LASattribute fwiAttr(fwiType, "fullwaveIndex", "Helios++ fullwave index");
-      LASattribute hoiAttr(hoiType, "hitObjectId", "Helios++ hit object ID");
-      LASattribute ampAttr(ampType, "heliosAmplitude", "Helios++ Amplitude");
-      ewAttrIdx = lwHeader.add_attribute(ewAttr);
-      fwiAttrIdx = lwHeader.add_attribute(fwiAttr);
-      hoiAttrIdx = lwHeader.add_attribute(hoiAttr);
-      ampAttrIdx = lwHeader.add_attribute(ampAttr);
-    } catch (std::exception& e) {
-      std::stringstream ss;
-      ss << "LasSyncFileWriter failed.\n\tEXCEPTION: " << e.what();
-      logging::WARN(ss.str());
+    I32 ewType = 9;  // double
+    I32 fwiType = 5; // int
+    I32 hoiType = 5; // int
+    I32 ampType = 9; // double
+    LASattribute ewAttr(ewType, "echo_width", "Helios++ echo width");
+    LASattribute fwiAttr(fwiType, "fullwaveIndex", "Helios++ fullwave index");
+    LASattribute hoiAttr(hoiType, "hitObjectId", "Helios++ hit object ID");
+    LASattribute ampAttr(
+      ampType, "heliosAmplitude", "Received peak power (nW)");
+    ewAttrIdx = lwHeader.add_attribute(ewAttr);
+    fwiAttrIdx = lwHeader.add_attribute(fwiAttr);
+    hoiAttrIdx = lwHeader.add_attribute(hoiAttr);
+    ampAttrIdx = lwHeader.add_attribute(ampAttr);
+    if (writeHitObjectClass) {
+      LASattribute hocAttr(
+        LAS_ATTRIBUTE_U16, "hitObjectClass", "Helios++ hit object class");
+      hocAttrIdx = lwHeader.add_attribute(hocAttr);
+      if (hocAttrIdx < 0)
+        throw std::runtime_error("Cannot add LAS hitObjectClass attribute");
     }
+    if (ampAttrIdx < 0 || ewAttrIdx < 0 || fwiAttrIdx < 0 || hoiAttrIdx < 0)
+      throw std::runtime_error("Cannot add LAS extra attributes");
 
     lwHeader.update_extra_bytes_vlr();
     lwHeader.point_data_record_length += lwHeader.get_attributes_size();
@@ -274,6 +245,20 @@ public:
     fwiAttrStart = lwHeader.get_attribute_start(fwiAttrIdx);
     hoiAttrStart = lwHeader.get_attribute_start(hoiAttrIdx);
     ampAttrStart = lwHeader.get_attribute_start(ampAttrIdx);
+
+    if (writeHitObjectClass)
+      hocAttrStart = lwHeader.get_attribute_start(hocAttrIdx);
+
+    auto const json = intensity.metadata();
+    auto data = std::make_unique<U8[]>(json.size());
+    std::copy(json.begin(), json.end(), data.get());
+    // LASheader takes ownership of the VLR data.
+    lwHeader.add_vlr("HELIOS++",
+                     1,
+                     static_cast<U16>(json.size()),
+                     data.release(),
+                     false,
+                     "LAS intensity encoding");
   }
 
   // ***  INIT LAS POINT  *** //
@@ -316,13 +301,13 @@ public:
    */
   void finish()
   {
-    lwHeader.remove_attribute(ewAttrIdx);
-    lwHeader.remove_attribute(fwiAttrIdx);
-    lwHeader.remove_attribute(hoiAttrIdx);
+    // Removing an attribute shifts the remaining indices.
+    if (hocAttrIdx >= 0)
+      lwHeader.remove_attribute(hocAttrIdx);
     lwHeader.remove_attribute(ampAttrIdx);
-    // free(lwHeader.attributes);
-    // free(lwHeader.attribute_starts);
-    // free(lwHeader.attribute_sizes);
+    lwHeader.remove_attribute(hoiAttrIdx);
+    lwHeader.remove_attribute(fwiAttrIdx);
+    lwHeader.remove_attribute(ewAttrIdx);
   }
 };
 

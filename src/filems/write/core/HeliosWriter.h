@@ -3,12 +3,12 @@
 #include <filems/write/comps/SyncFileWriter.h>
 #include <util/HeliosException.h>
 
-#include <boost/filesystem.hpp>
+#include <filesystem>
 
 #include <memory>
 #include <string>
 
-namespace fs = boost::filesystem;
+namespace fs = std::filesystem;
 
 namespace helios {
 namespace filems {
@@ -53,6 +53,12 @@ protected:
    * @see helios::filems::HeliosWriter::lasOutput
    */
   double lasScale = 0.0001;
+  /**
+   * @brief Flag specifying if the classification value for unrepresentable
+   * points in LAS format must also be written to the hitObjectClass LAS extra
+   * attribute
+   */
+  bool writeHitObjectClass = false;
 
 public:
   // ***  CONSTRUCTION / DESTRUCTION  *** //
@@ -91,7 +97,10 @@ public:
   /**
    * @see filems::HeliosWriter::getOutputFilePath
    */
-  virtual std::string getOutputPath() const { return sfw->getPath(); }
+  virtual std::string getOutputPath() const
+  {
+    return sfw == nullptr ? "" : sfw->getPath();
+  }
 
   /**
    * @brief Get the LAS output flag
@@ -139,6 +148,19 @@ public:
    * @see filems::HeliosWriter::lasScale
    */
   inline void setLasScale(double const lasScale) { this->lasScale = lasScale; }
+  /**
+   * @brief Get the writeHitObjectClass flag of the measurement writer
+   * @see filems::HeliosWriter::writeHitObjectClass
+   */
+  inline bool isWriteHitObjectClass() const { return writeHitObjectClass; }
+  /**
+   * @brief Set the writeHitObjectClass flag of the measurement writer
+   * @see filems::HeliosWriter::writeHitObjectClass
+   */
+  inline void setWriteHitObjectClass(bool const writeHitObjectClass)
+  {
+    this->writeHitObjectClass = writeHitObjectClass;
+  }
 };
 
 #include <filems/write/core/HeliosWriter.tpp>

@@ -1,37 +1,16 @@
 #pragma once
 
-#include <boost/archive/text_iarchive.hpp>
-#include <boost/archive/text_oarchive.hpp>
-
+#include "Color4f.h"
 #include <glm/glm.hpp>
 #include <glm/gtx/hash.hpp>
-
-#include "Color4f.h"
+#include <optional>
+#include <ostream>
 
 /**
  * @brief Class representing a vertex
  */
 class Vertex
 {
-private:
-  // ***  SERIALIZATION  *** //
-  // *********************** //
-  friend class boost::serialization::access;
-  /**
-   * @brief Serialize a Vertex to a stream of bytes
-   * @tparam Archive Type of rendering
-   * @param ar Specific rendering for the stream of bytes
-   * @param version Version number of the Vertex
-   */
-  template<typename Archive>
-  void serialize(Archive& ar, const unsigned int version)
-  {
-    ar & pos;
-    ar & normal;
-    ar & texcoords;
-    ar & color;
-  }
-
 public:
   // ***  ATTRIBUTES  *** //
   // ******************** //
@@ -39,6 +18,10 @@ public:
    * @brief Vertex 3D position
    */
   glm::dvec3 pos;
+  /**
+   * @brief Original vertex position before translation to origin
+   */
+  std::optional<glm::dvec3> posOrigin;
   /**
    * @brief Vertex normal vector
    */
@@ -114,6 +97,17 @@ public:
    */
   inline double getZ() const { return this->pos.z; }
 
+  /**
+   * @brief Reset vertex position to its original position after copy
+   * @see Vertex::posOrigin
+   */
+  inline void reset_to_canonical_position()
+  {
+    if (posOrigin.has_value()) {
+      pos = *posOrigin;
+      posOrigin.reset();
+    }
+  }
   /**
    * @brief Compare if two vertex are equal
    *

@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 
+#include <util/HeliosException.h>
 #include <util/typedef.h>
 
 /**
@@ -48,15 +49,6 @@ public:
    */
   static std::vector<std::string> getFilesByExpression(
     std::string const pathExpression);
-
-  /**
-   * @brief Decompress a file generated through ZipSyncFileWriter
-   * @param inputPath Path to the compressed file to be decompressed
-   * @param outputPath Path where the decompressed file will be written
-   * @see ZipSyncFileWriter
-   */
-  static void unzipFile(std::string const inputPath,
-                        std::string const outputPath);
 
   /**
    * @brief Extract the extension and the path without extension from given

@@ -1,13 +1,12 @@
 #include "AbstractPulseRunnable.h"
 
-#define _USE_MATH_DEFINES
 #include "MathConstants.h"
 #include "math.h"
-#include <maths/EnergyMaths.h>
 
 #include "AbstractDetector.h"
 #include <filems/facade/FMSFacade.h>
 #include <scanner/PulseRecord.h>
+#include <scene/Scene.h>
 
 #include <glm/glm.hpp>
 
@@ -16,10 +15,11 @@
 // ***  CONSTRUCTION / DESTRUCTION  *** //
 // ************************************ //
 AbstractPulseRunnable::AbstractPulseRunnable(std::shared_ptr<Scanner> scanner,
+                                             Scene& scene,
                                              SimulatedPulse const& pulse)
   : scanner(scanner)
   , pulse(pulse)
-  , scene(*(scanner->platform->scene))
+  , scene(scene)
 {
   // Assign corresponding measurement error function
   AbstractDetector& ad = *scanner->getDetector();
@@ -52,13 +52,11 @@ AbstractPulseRunnable::capturePoint(
   Measurement& m,
   RandomnessGenerator<double>& rg,
   std::vector<Measurement>* allMeasurements,
-  std::mutex* allMeasurementsMutex,
-  std::vector<Measurement>* cycleMeasurements,
-  std::mutex* cycleMeasurementsMutex
+  std::mutex* allMeasurementsMutex
 #if DATA_ANALYTICS >= 2
   ,
-  std::vector<double>& calcIntensityRecord,
-  std::vector<int>& calcIntensityIndices,
+  std::vector<double>& radiometryRecord,
+  std::vector<int>& radiometryIndices,
   std::shared_ptr<HDA_PulseRecorder> pulseRecorder
 #endif
 )
@@ -78,19 +76,17 @@ AbstractPulseRunnable::capturePoint(
   // known from ray intersection point at FullWaveformPulseRunnable
   m.position = m.beamOrigin + m.beamDirection * m.distance;
 #if DATA_ANALYTICS >= 2
-  calcIntensityRecord[10] = 1;
-  pulseRecorder->recordIntensityCalculation(calcIntensityRecord,
-                                            calcIntensityIndices);
+  radiometryRecord[10] = 1;
+  pulseRecorder->recordIntensityCalculation(radiometryRecord,
+                                            radiometryIndices);
 #endif
   if (allMeasurements != nullptr) {
     std::unique_lock<std::mutex> lock(*allMeasurementsMutex);
     allMeasurements->push_back(m);
-    (allMeasurements->end() - 1)->position += scene.getShift();
-  }
-  if (cycleMeasurements != nullptr) {
-    std::unique_lock<std::mutex> lock(*cycleMeasurementsMutex);
-    cycleMeasurements->push_back(m);
-    (cycleMeasurements->end() - 1)->position += scene.getShift();
+    glm::dvec3 const& shift = scene.getShift();
+    Measurement& stored_m = allMeasurements->back();
+    stored_m.position += shift;
+    stored_m.beamOrigin += shift;
   }
   if (detector->pcloudYielder != nullptr)
     detector->pcloudYielder->push(m);

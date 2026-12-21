@@ -70,7 +70,7 @@ private:
   /**
    * @brief Expected remaining time (nanoseconds) for survey simulation
    */
-  long long remainingTime_ns;
+  long long remainingTime_ns = 0;
   /**
    * @brief Elapsed time (nanoseconds) since current leg started
    */
@@ -78,7 +78,7 @@ private:
   /**
    * @brief Expected remaining time (nanoseconds) for current leg completion
    */
-  long long legRemainingTime_ns;
+  long long legRemainingTime_ns = 0;
   /**
    * Flag to specify whether the shutdown process
    *  after finishing a simulation must be finished or not. It is mostly
@@ -105,14 +105,13 @@ public:
    */
   SurveyPlayback(
     std::shared_ptr<Survey> survey,
-    std::shared_ptr<helios::filems::FMSFacade> fms,
     int const parallelizationStrategy,
     std::shared_ptr<PulseThreadPoolInterface> pulseThreadPoolInterface,
     int const chunkSize,
     std::string fixedGpsTimeStart,
-    bool const legacyEnergyModel,
     bool const exportToFile = true,
-    bool const disableShutdown = false);
+    bool const disableShutdown = false,
+    std::shared_ptr<helios::filems::FMSFacade> fms = nullptr);
 
   // ***  M E T H O D S  *** //
   // *********************** //
@@ -120,13 +119,10 @@ public:
    * @brief Time estimation for the entire simulation and current leg.
    *  NOTICE this function is called from trackProgress
    * @param legCurrentProgress Current leg progress
-   * @param onGround Not used at the moment
    * @param legElapsedLength Elapsed length for current leg
    * @see SurveyPlayback::trackProgress
    */
-  void estimateTime(int legCurrentProgress,
-                    bool onGround,
-                    double legElapsedLength);
+  void estimateTime(int legCurrentProgress, double legElapsedLength);
   /**
    * @brief Estimate the leg progress from linear space progress.
    *
@@ -181,6 +177,10 @@ public:
    */
   void trackProgress();
   /**
+   * @brief Enrich HookContext with progress and time estimates.
+   */
+  void enrichHookContext(HookContext& ctx) const override;
+  /**
    * @brief Perform computations for current simulation step
    */
   void doSimStep() override;
@@ -222,14 +222,6 @@ public:
    */
   void shutdown() override;
   /**
-   * @brief Translate milliseconds to time stamp string
-   *
-   * @param millis
-   * @return Time stamp string corresponding to given milliseconds. Its
-   *  format is "DD HH:MM:SS"
-   */
-  std::string milliToString(long millis);
-  /**
    * @brief Perform stop and turn operation to advance to next leg
    *
    * Notice this operation is only supported for HelicopterPlatform.
@@ -242,6 +234,17 @@ public:
    * @see HelicopterPlatform
    */
   void stopAndTurn(unsigned int legIndex, std::shared_ptr<Leg> leg);
+
+  /**
+   * Specify the current leg index for a proper hook updates
+   */
+  void syncCurrentLegSerialId()
+  {
+    currentLegSerialId = (mCurrentLegIndex < mSurvey->legs.size() &&
+                          mSurvey->legs.at(mCurrentLegIndex))
+                           ? mSurvey->legs.at(mCurrentLegIndex)->getSerialId()
+                           : 65535;
+  }
 
   // ***  GETTERS and SETTERS  *** //
   // ***************************** //
@@ -266,11 +269,10 @@ public:
   int getCurrentLegIndex();
   /**
    * @brief Obtain current leg output prefix
-   * @param format The integer format string to handle how many digits use
-   *  to numerate both strip and leg prefixes
+   * @param width Minimum width of strip and leg IDs, padded with zeros
    * @return Current leg output prefix
    */
-  std::string getLegOutputPrefix(std::string format = "%03d");
+  std::string getLegOutputPrefix(int width = 3);
 
   /**
    * @brief Obtain simulation progress

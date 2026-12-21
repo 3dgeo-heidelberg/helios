@@ -180,48 +180,6 @@ ArgumentsParser::parseDisableLegNoise()
 }
 
 bool
-ArgumentsParser::parseRebuildScene()
-{
-  return findIndexOfArgument("--rebuildScene") >= 0;
-}
-
-bool
-ArgumentsParser::parseNoSceneWriting()
-{
-  return findIndexOfArgument("--noSceneWriting") >= 0;
-}
-
-void
-ArgumentsParser::parseLoggingVerbosity()
-{
-  if (findIndexOfArgument("--silent") >= 0)
-    logging::makeSilent();
-  else if (findIndexOfArgument("-q") >= 0 ||
-           findIndexOfArgument("--quiet") >= 0) {
-    logging::makeQuiet();
-  } else if (findIndexOfArgument("-v2") >= 0 ||
-             findIndexOfArgument("-vv") >= 0) {
-    logging::makeVerbose2();
-  } else if (findIndexOfArgument("-vt") >= 0)
-    logging::makeTime();
-  else if (findIndexOfArgument("-v") >= 0)
-    logging::makeVerbose();
-  else
-    logging::makeDefault();
-}
-
-std::string
-ArgumentsParser::parseLoggingOutputMode()
-{
-  if (findIndexOfArgument("--logFile") >= 0)
-    return "full";
-  else if (findIndexOfArgument("--logFileOnly") >= 0)
-    return "file";
-  else
-    return "std_out";
-}
-
-bool
 ArgumentsParser::parseFullWaveNoise()
 {
   return findIndexOfArgument("--fullwaveNoise") >= 0;
@@ -245,6 +203,26 @@ ArgumentsParser::parseZipOutput()
   return findIndexOfArgument("--zipOutput") >= 0;
 }
 
+helios::filems::LasIntensitySettings
+ArgumentsParser::parseLasIntensity()
+{
+  auto bound = [&](char const* flag, double fallback) {
+    int const index = findIndexOfArgument(flag);
+    if (index < 0)
+      return fallback;
+    if (index + 1 >= argc)
+      throw std::invalid_argument(std::string("Missing value for ") + flag);
+    std::string const value(argv[index + 1]);
+    size_t end;
+    double const result = std::stod(value, &end);
+    if (end != value.size())
+      throw std::invalid_argument(std::string("Invalid value for ") + flag);
+    return result;
+  };
+  return { bound("--lasIntensityMinDbm", -120.0),
+           bound("--lasIntensityMaxDbm", 30.0) };
+}
+
 double
 ArgumentsParser::parseLasScale()
 {
@@ -252,18 +230,6 @@ ArgumentsParser::parseLasScale()
   if (index < 0)
     return 0.0001;
   return std::stod(argv[index + 1]);
-}
-
-bool
-ArgumentsParser::parseUnzip(std::string* inputPath, std::string* outputPath)
-{
-  int index = findIndexOfArgument("--unzip");
-  if (index < 0)
-    return false;
-
-  *inputPath = std::string(argv[index + 1]);
-  *outputPath = std::string(argv[index + 2]);
-  return true;
 }
 
 bool
@@ -321,12 +287,6 @@ bool
 ArgumentsParser::parseSplitByChannel()
 {
   return findIndexOfArgument("--splitByChannel") >= 0;
-}
-
-bool
-ArgumentsParser::parseLegacyEnergyModel()
-{
-  return findIndexOfArgument("--legacyEnergyModel") >= 0;
 }
 
 // *** PRIVATE METHODS *** //

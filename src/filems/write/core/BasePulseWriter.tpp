@@ -14,10 +14,7 @@ BasePulseWriter<WriteArgs...>::configure(std::string const& parent,
   std::stringstream ss;
   ss.str("");
   ss << parent << prefix;
-  if (isZipOutput())
-    ss << "_pulse.bin";
-  else
-    ss << "_pulse.txt";
+  ss << "_pulse.txt";
   setOutputFilePath(ss.str());
 }
 
@@ -48,6 +45,6 @@ template<typename... WriteArgs>
 void
 BasePulseWriter<WriteArgs...>::setOutputFilePath(std::string const& path)
 {
-  logging::INFO("Pulses are written to: \"" + path + "\"");
+  LOG_INFO("Pulses are written to: \"" + path + "\"");
   sfw = makeWriter(path);
 }

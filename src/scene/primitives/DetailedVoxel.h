@@ -3,7 +3,7 @@
 #include <Voxel.h>
 #include <string>
 
-#include <boost/serialization/map.hpp>
+class LeafAngleDistribution;
 
 /**
  * @author Alberto M. Esmoris Pena
@@ -14,19 +14,7 @@
  */
 class DetailedVoxel : public Voxel
 {
-  // ***  BOOST SERIALIZATION  *** //
   // ***************************** //
-  friend class boost::serialization::access;
-  template<typename Archive>
-  void serialize(Archive& ar, const unsigned int version)
-  {
-    boost::serialization::void_cast_register<DetailedVoxel, Voxel>();
-    ar& boost::serialization::base_object<Voxel>(*this);
-    ar & intValues;
-    ar & doubleValues;
-    ar & identifiers;
-    ar & maxPad;
-  }
 
 protected:
   // ***  ATTRIBUTES  *** //
@@ -265,8 +253,7 @@ public:
     NoiseSource<double>& uniformNoiseSource,
     glm::dvec3& rayDirection,
     glm::dvec3 const& insideIntersectionPoint,
-    glm::dvec3 const& outsideIntersectionPoint,
-    double rayIntensity) override;
+    glm::dvec3 const& outsideIntersectionPoint) override;
 
   /**
    * @brief Transmittive handler for ray intersections
@@ -275,8 +262,7 @@ public:
     NoiseSource<double>& uniformNoiseSource,
     glm::dvec3& rayDirection,
     glm::dvec3 const& insideIntersectionPoint,
-    glm::dvec3 const& outsideIntersectionPoint,
-    double rayIntensity);
+    glm::dvec3 const& outsideIntersectionPoint);
   /**
    * @brief Scaled handler for ray intersections
    */
@@ -285,7 +271,6 @@ public:
     glm::dvec3& rayDirection,
     glm::dvec3 const& insideIntersectionPoint,
     glm::dvec3 const& outsideIntersectionPoint,
-    double rayIntensity,
     double scaleFactor);
   /**
    * @brief Fixed handler for ray intersections
@@ -295,7 +280,6 @@ public:
     glm::dvec3& rayDirection,
     glm::dvec3 const& insideIntersectionPoint,
     glm::dvec3 const& outsideIntersectionPoint,
-    double rayIntensity,
     double fixedSize);
 
   /**
@@ -303,75 +287,30 @@ public:
    */
   void onFinishLoading(NoiseSource<double>& uniformNoiseSource) override;
 
-  // ***  S I G M A  *** //
-  // ******************* //
+  // ***  EXTINCTION  *** //
+  // ******************** //
   /**
-   * @see Primitive::canComputeSigmaWithLadLut
+   * @brief Check whether the voxel is handled as turbid medium, i.e., its
+   * scene part uses the transmittive intersection mode
    */
-  bool canComputeSigmaWithLadLut() override { return part->ladlut != nullptr; }
+  bool isTransmittive() const;
   /**
-   * @see Primitive::computeSigmaWithLadLut
+   * @brief Check whether an intersection mode (upper case) is transmittive.
+   * Any mode other than FIXED and SCALED is handled as transmittive, which
+   * is also the default (empty mode).
    */
-  double computeSigmaWithLadLut(glm::dvec3 const& direction) override;
+  static bool isTransmittiveMode(std::string const& mode);
+  /**
+   * @brief Leaf angle distribution of the scene part, or the default
+   * (spherical) one if the scene part has none
+   */
+  LeafAngleDistribution const& getLeafAngleDistribution() const;
+  /**
+   * @brief Extinction coefficient
+   * \f$\kappa = u_L\,G(\Omega')\f$ in \f$\mathrm{m}^{-1}\f$, with
+   * \f$u_L\f$ the plant area density (PadBVTotal) and \f$G\f$ the
+   * G-function of the leaf angle distribution
+   * @param direction Beam direction
+   */
+  double computeExtinctionCoefficient(glm::dvec3 const& direction);
 };
-
-// ***  BOOST SERIALIZATION  *** //
-// ***************************** //
-/*
- * Below code is commented because it is not necessary and it might cause
- * memory leaks when called from external sources (i.e. from python)
- */
-/*namespace boost{
-namespace serialization{
-    template<class Archive>
-    inline void save_construct_data(
-        Archive &ar, const DetailedVoxel *t, const unsigned int file_version
-    ){
-        ar << t->v.pos.x << t->v.pos.y << t->v.pos.z;
-        ar << t->halfSize;
-        ar << t->getMaxPad();
-        ar << t->getNumberOfIntValues();
-        for(size_t i = 0 ; i < t->getNumberOfIntValues() ; i++)
-            ar << t->getIntValue(i);
-        ar << t->getNumberOfDoubleValues();
-        for(size_t i = 0 ; i < t->getNumberOfDoubleValues() ; i++)
-            ar << t->getDoubleValue(i);
-        ar << t->material;
-    }
-
-    template<class Archive>
-    inline void load_construct_data(
-        Archive &ar, DetailedVoxel *t, const unsigned int file_version
-    ){
-        double x = 0.0, y = 0.0, z = 0.0;
-        double halfVoxelSize = 0.0;
-        double maxPad = 0.0;
-        size_t nIntValues = 0;
-        int intVal = 0;
-        std::vector<int> intValues;
-        size_t nDoubleValues = 0;
-        double doubleVal = 0.0;
-        std::vector<double> doubleValues;
-        std::shared_ptr<Material> mat;
-
-        ar >> x; ar >> y; ar >> z;
-        ar >> halfVoxelSize;
-        ar >> maxPad;
-        ar >> nIntValues;
-        for(size_t i = 0 ; i < nIntValues ; i++){
-            ar >> intVal;
-            intValues.push_back(intVal);
-        }
-        ar >> nDoubleValues;
-        for(size_t i = 0 ; i < nDoubleValues ; i++){
-            ar >> doubleVal;
-            doubleValues.push_back(doubleVal);
-        }
-        ar >> mat;
-
-        ::new(t)DetailedVoxel(x, y, z, halfVoxelSize, intValues, doubleValues);
-        t->setMaxPad(maxPad);
-        t->material = mat;
-    }
-}
-}*/

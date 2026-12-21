@@ -1,49 +1,43 @@
 #include <RandomnessGenerator.h>
-#include <SerialSceneWrapper.h>
 #include <TimeWatcher.h>
 #include <XmlSurveyLoader.h>
 #include <XmlUtils.h>
 #include <adt/exprtree/UnivarExprTreeStringFactory.h>
 #include <fluxionum/DiffDesignMatrixInterpolator.h>
 #include <fluxionum/ParametricLinearPiecesFunction.h>
-#include <logging.hpp>
+#include <logger_core.hpp>
 #include <platform/InterpolatedMovingPlatformEgg.h>
 #include <scanner/beamDeflector/PolygonMirrorBeamDeflector.h>
 
 #include <boost/algorithm/string.hpp>
-#include <boost/filesystem.hpp>
+#include <filesystem>
 
 #include <chrono>
 #include <memory>
 #include <unordered_set>
 
-namespace fs = boost::filesystem;
+namespace fs = std::filesystem;
 
 std::shared_ptr<Survey>
-XmlSurveyLoader::load(bool legNoiseDisabled, bool rebuildScene)
+XmlSurveyLoader::load(bool legNoiseDisabled)
 {
   tinyxml2::XMLNode* pRoot = doc.FirstChild();
   if (pRoot == nullptr) {
-    logging::ERR("ERROR: xml root not found");
-    return nullptr;
+    throw HeliosException("XML root not found.");
   }
   tinyxml2::XMLElement* surveyNodes =
     pRoot->NextSiblingElement()->FirstChildElement("survey");
   if (surveyNodes == nullptr) {
-    std::stringstream ss;
-    ss << "XML Survey playback loader: "
-       << "ERROR: No survey elements found in file " << this->xmlDocFilename;
-    logging::WARN(ss.str());
-    return nullptr;
+    throw HeliosException("No survey elements found in file " +
+                          this->xmlDocFilename);
   }
 
-  return createSurveyFromXml(surveyNodes, legNoiseDisabled, rebuildScene);
+  return createSurveyFromXml(surveyNodes, legNoiseDisabled);
 }
 
 std::shared_ptr<Survey>
 XmlSurveyLoader::createSurveyFromXml(tinyxml2::XMLElement* surveyNode,
-                                     bool legNoiseDisabled,
-                                     bool rebuildScene)
+                                     bool legNoiseDisabled)
 {
   // Prepare survey loading
   reinitLoader();
@@ -72,18 +66,23 @@ XmlSurveyLoader::createSurveyFromXml(tinyxml2::XMLElement* surveyNode,
   // failed.
 
   // Load scene
-  std::string sceneString = surveyNode->Attribute("scene");
-  survey->scanner->platform->scene = loadScene(sceneString, rebuildScene);
+  const char* sceneStringAttr = surveyNode->Attribute("scene");
+  if (sceneStringAttr == nullptr || *sceneStringAttr == '\0') {
+    throw HeliosException("Survey is missing required 'scene' attribute.");
+  }
+  std::string sceneString(sceneStringAttr);
+
+  survey->setScene(loadScene(sceneString));
+
   SpectralLibrary spectralLibrary = SpectralLibrary(
     (float)survey->scanner->getWavelength(), assetsDir, "spectra");
   spectralLibrary.readReflectances();
-  spectralLibrary.setReflectances(survey->scanner->platform->scene.get());
-  survey->scanner->platform->scene->setDefaultReflectance(
+  spectralLibrary.setReflectances(survey->getScene().get());
+  survey->requireScene().setDefaultReflectance(
     spectralLibrary.getDefaultReflectance());
 
   // Update materials for all swap on repeat handlers
-  for (std::shared_ptr<ScenePart> sp :
-       survey->scanner->platform->scene->parts) {
+  for (std::shared_ptr<ScenePart> sp : survey->requireScene().parts) {
     // Ignore scene parts with no swap on repeat
     if (sp->sorh == nullptr)
       continue;
@@ -169,16 +168,10 @@ XmlSurveyLoader::createLegFromXML(
 
   // Parse optional maxDuration_s attribute
   double maxDuration =
-    XmlUtils::getAttributeCast<double>(legNode, "maxDuration_s", -1.0);
+    XmlUtils::getAttributeCast<double>(legNode, "maxDuration_s", 0.0);
 
   if (maxDuration > 0.0) {
-
-    // Ensure trajectory settings exist
-    if (!leg->mTrajectorySettings)
-      leg->mTrajectorySettings = std::make_shared<TrajectorySettings>();
-
-    // Store in trajectory
-    leg->mTrajectorySettings->maxDuration_s = maxDuration;
+    leg->mScannerSettings->maxDuration_s = maxDuration;
   }
 
   return leg;
@@ -195,75 +188,26 @@ XmlSurveyLoader::reinitLoader()
 }
 
 std::shared_ptr<Scene>
-XmlSurveyLoader::loadScene(std::string sceneString, bool rebuildScene)
+XmlSurveyLoader::loadScene(std::string sceneString)
 {
-  logging::INFO("Loading Scene...");
-
+  LOG_INFO("Loading Scene...");
+  if (sceneString.empty()) {
+    throw HeliosException("Empty scene string provided");
+  }
   std::shared_ptr<Scene> scene;
   TimeWatcher tw;
   tw.start();
-
-  std::string sceneFullPath;
-  try {
-    std::vector<std::string> paths;
-    boost::split(paths, sceneString, boost::is_any_of("#"));
-    sceneFullPath = paths.at(0);
-    sceneFullPath = sceneFullPath.substr(0, sceneFullPath.length() - 3);
-  } catch (...) { // Case for having Survey and Scene in the same XML
-    sceneFullPath = xmlDocFilePath.substr(0, xmlDocFilePath.length() - 3);
-  }
-  std::string sceneObjPath = sceneFullPath + "scene";
-  try {
-    fs::path sceneObj(sceneObjPath);
-    fs::path sceneXml(sceneFullPath + "xml");
-
-    if (sceneXml.is_relative()) {
-      for (auto path : assetsDir) {
-        if (fs::exists(fs::path(path) / sceneXml)) {
-          sceneXml = fs::path(path) / sceneXml;
-          sceneObj = fs::path(path) / sceneObj;
-          break;
-        }
-      }
-    }
-
-    if (fs::is_regular_file(sceneObj) &&
-        fs::last_write_time(sceneObj) > fs::last_write_time(sceneXml) &&
-        !rebuildScene) {
-      SerialSceneWrapper* ssw =
-        SerialSceneWrapper::readScene(sceneObj.string());
-      scene = std::shared_ptr<Scene>(ssw->getScene());
-      delete ssw;
-    } else {
-      SerialSceneWrapper::SceneType sceneType;
-      scene = std::dynamic_pointer_cast<Scene>(
-        getAssetByLocation("scene", sceneString, &sceneType));
-      if (writeScene) {
-        SerialSceneWrapper(sceneType, scene.get())
-          .writeScene(sceneObj.string());
-      }
-      /*
-       * Build KDGrove for Scene after exporting it.
-       * This way memory issues coming from tracking of pointers at
-       *    serialization are avoided, as there is more available memory
-       */
-      scene->buildKDGroveWithLog();
-    }
-  } catch (std::exception& e) {
-    std::stringstream ss;
-    ss << "EXCEPTION at XmlSurveyLoader::loadScene:\n\t" << e.what();
-    logging::WARN(ss.str());
-  }
-
+  scene =
+    std::dynamic_pointer_cast<Scene>(getAssetByLocation("scene", sceneString));
   if (scene == nullptr) {
-    logging::ERR("Error: Cannot load scene");
-    exit(1);
+    throw HeliosException("Cannot load scene from string: " + sceneString);
   }
+  scene->buildKDGroveWithLog();
 
   tw.stop();
   std::stringstream ss;
   ss << "Scene loaded in " << tw.getElapsedDecimalSeconds() << "s";
-  logging::TIME(ss.str());
+  LOG_TIME(ss.str());
 
   return scene;
 }
@@ -272,6 +216,11 @@ void
 XmlSurveyLoader::loadSurveyCore(tinyxml2::XMLElement* surveyNode,
                                 std::shared_ptr<Survey> survey)
 {
+  if (surveyNode == nullptr || survey == nullptr) {
+    throw HeliosException(
+      "Invalid survey node or survey pointer in loadSurveyCore");
+  }
+
   // Load survey fields
   survey->name =
     XmlUtils::getAttributeCast<string>(surveyNode, "name", xmlDocFilename);
@@ -281,11 +230,25 @@ XmlSurveyLoader::loadSurveyCore(tinyxml2::XMLElement* surveyNode,
     surveyNode, "scanner", std::string(""));
   survey->scanner = std::dynamic_pointer_cast<Scanner>(
     getAssetByLocation("scanner", scannerAssetLocation));
+
+  if (survey->scanner == nullptr) {
+    std::stringstream ss;
+    ss << "ERROR: Cannot load scanner from location: " << scannerAssetLocation;
+    throw HeliosException(ss.str());
+  }
+
   // Load platform
   std::string platformAssetLocation = XmlUtils::getAttributeCast<std::string>(
     surveyNode, "platform", std::string(""));
   survey->scanner->platform = std::dynamic_pointer_cast<Platform>(
     getAssetByLocation("platform", platformAssetLocation));
+
+  if (survey->scanner->platform == nullptr) {
+    std::stringstream ss;
+    ss << "ERROR: Cannot load platform from location: "
+       << platformAssetLocation;
+    throw HeliosException(ss.str());
+  }
   // Load fullwave form
   tinyxml2::XMLElement* scannerFWFSettingsNode =
     surveyNode->FirstChildElement("FWFSettings");
@@ -302,7 +265,7 @@ XmlSurveyLoader::loadSurveyCore(tinyxml2::XMLElement* surveyNode,
     std::stringstream ss;
     ss << "XMLSurveyLoader::loadSurveyCore "
        << "ERROR: Sim speed can't be <= 0. Setting it to 1.";
-    logging::WARN(ss.str());
+    LOG_WARN(ss.str());
     speed = 1.0;
   }
   survey->simSpeedFactor = 1.0 / speed;
@@ -403,9 +366,9 @@ XmlSurveyLoader::loadLegs(tinyxml2::XMLElement* legNodes,
     if (trajInterp != nullptr) {
       // Validate leg
       if (leg->mTrajectorySettings == nullptr) {
-        logging::ERR("XmlSurveyLoader::loadLegs failed because a leg without "
-                     "trajectory settings could not be interpolated");
-        std::exit(-1);
+        throw HeliosException(
+          "XmlSurveyLoader::loadLegs failed because a leg without "
+          "trajectory settings could not be interpolated");
       }
       // Configure start
       arma::Col<double> xStart;
@@ -428,6 +391,7 @@ XmlSurveyLoader::loadLegs(tinyxml2::XMLElement* legNodes,
       }
       // Insert stop leg
       std::shared_ptr<Leg> stopLeg = std::make_shared<Leg>(*leg);
+      stopLeg->setRole(Leg::LegRole::STOP);
       stopLeg->mScannerSettings =
         std::make_shared<ScannerSettings>(*leg->mScannerSettings);
       stopLeg->mScannerSettings->active = false;
@@ -441,6 +405,7 @@ XmlSurveyLoader::loadLegs(tinyxml2::XMLElement* legNodes,
       // Insert teleport to start leg (after stop leg), if requested
       if (leg->mTrajectorySettings->teleportToStart) {
         std::shared_ptr<Leg> startLeg = std::make_shared<Leg>(*stopLeg);
+        startLeg->setRole(Leg::LegRole::TELEPORT);
         startLeg->mPlatformSettings->x = leg->mPlatformSettings->x;
         startLeg->mPlatformSettings->y = leg->mPlatformSettings->y;
         startLeg->mPlatformSettings->z = leg->mPlatformSettings->z;
@@ -460,7 +425,7 @@ XmlSurveyLoader::applySceneShift(tinyxml2::XMLElement* surveyNode,
                                  std::shared_ptr<Survey> survey)
 {
   // Obtain scene shift
-  glm::dvec3 shift = survey->scanner->platform->scene->getShift();
+  glm::dvec3 shift = survey->requireScene().getShift();
   // Prepare normal distribution if necessary
   RandomnessGenerator<double> rg(*DEFAULT_RG);
   bool legRandomOffset = surveyNode->BoolAttribute("legRandomOffset", false);
@@ -493,13 +458,13 @@ XmlSurveyLoader::applySceneShift(tinyxml2::XMLElement* surveyNode,
     // Shift platform settings, if any
     if (leg->mPlatformSettings != nullptr) {
       glm::dvec3 platformPos = leg->mPlatformSettings->getPosition();
+      leg->mPlatformSettings->setRawPosition(platformPos);
       leg->mPlatformSettings->setPosition(platformPos - shift);
 
       // If specified, move waypoint z coordinate to ground level
       if (leg->mPlatformSettings->onGround) {
         glm::dvec3 pos = leg->mPlatformSettings->getPosition();
-        glm::dvec3 ground =
-          survey->scanner->platform->scene->getGroundPointAt(pos);
+        glm::dvec3 ground = survey->requireScene().getGroundPointAt(pos);
         leg->mPlatformSettings->setPosition(glm::dvec3(pos.x, pos.y, ground.z));
       }
 
@@ -526,7 +491,7 @@ XmlSurveyLoader::configureDefaultRandomnessGenerator(
     if (seed != "AUTO") {
       stringstream ss;
       ss << "survey seed: " << seed;
-      logging::INFO(ss.str());
+      LOG_INFO(ss.str());
       DEFAULT_RG = std::unique_ptr<RandomnessGenerator<double>>(
         new RandomnessGenerator<double>(seed));
       DEFAULT_RG_MODIFIED_FLAG = true;
@@ -600,7 +565,7 @@ XmlSurveyLoader::integrateSurveyAndLegs(std::shared_ptr<Survey> survey)
            << leg->mScannerSettings->scanFreq_Hz << " and "
            << "headRotatePerSec_rad = "
            << leg->mScannerSettings->headRotatePerSec_rad << ".";
-        logging::INFO(ss.str());
+        LOG_INFO(ss.str());
       }
     }
   }
@@ -609,7 +574,6 @@ XmlSurveyLoader::integrateSurveyAndLegs(std::shared_ptr<Survey> survey)
 void
 XmlSurveyLoader::validateSurvey(std::shared_ptr<Survey> survey)
 {
-  int const FORCED_EXIT_STATUS = 3; // Exit code for forced exits
   for (std::shared_ptr<Leg> leg : survey->legs) {
     int const legId = leg->getSerialId();
     ScannerSettings const& ss = leg->getScannerSettings();
@@ -627,8 +591,7 @@ XmlSurveyLoader::validateSurvey(std::shared_ptr<Survey> survey)
         << "Please update either the requested scanning "
         << "frequency (potentially via the requested scan resolution) "
         << "or the scanner specification.";
-      logging::ERR(s.str());
-      std::exit(FORCED_EXIT_STATUS);
+      throw HeliosException(s.str());
     }
     // Check scanFreq_Hz is not above the maximum threshold
     if (ss.scanFreq_Hz > delf->cfg_device_scanFreqMax_Hz &&
@@ -644,8 +607,7 @@ XmlSurveyLoader::validateSurvey(std::shared_ptr<Survey> survey)
         << "Please update either the requested scanning "
         << "frequency (potentially via the requested scan resolution) "
         << "or the scanner specification.";
-      logging::ERR(s.str());
-      std::exit(FORCED_EXIT_STATUS);
+      throw HeliosException(s.str());
     }
   }
 }

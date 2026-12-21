@@ -71,16 +71,15 @@ helios::filems::DesignMatrixReader<VarType>::parseRow(
 {
   // Make string s initially as str[nonEmptyIdx:] without spaces and tabs
   std::string s = str.substr(nonEmptyIdx);
-  std::size_t n = s.size();
-  std::size_t eraseStart = std::string::npos;
-  for (size_t i = 0; i < n; ++i) {
-    // TODO Rethink : Ignore space or tab if they are the separator
+  std::size_t i = 0;
+  while (i < s.size()) {
     if (s[i] == ' ' || s[i] == '\t') {
-      if (eraseStart == std::string::npos)
-        eraseStart = i;
-    } else if (eraseStart != std::string::npos) {
-      s.erase(eraseStart, i - eraseStart);
-      eraseStart = std::string::npos;
+      std::size_t j = i;
+      while (j < s.size() && (s[j] == ' ' || s[j] == '\t'))
+        ++j;
+      s.erase(i, j - i);
+    } else {
+      ++i;
     }
   }
 

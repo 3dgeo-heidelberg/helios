@@ -1,10 +1,10 @@
 #include <FMSWriteFacade.h>
 
-#include <boost/filesystem.hpp>
+#include <filesystem>
 
 #include <sstream>
 
-namespace fs = boost::filesystem;
+namespace fs = std::filesystem;
 
 namespace helios::filems {
 
@@ -23,22 +23,22 @@ FMSWriteFacade::configure(std::string const& prefix,
                           bool const lastLegInStrip)
 {
   // Configure measurement output path
-  logging::DEBUG("Configuring measurement writer ...");
+  LOG_DEBUG("Configuring measurement writer ...");
   getMeasurementWriter()->configure(rootDir, prefix, lastLegInStrip);
 
   // Configure trajectory output path
-  logging::DEBUG("Configuring trajectory writer ...");
+  LOG_DEBUG("Configuring trajectory writer ...");
   getTrajectoryWriter()->configure(rootDir, prefix);
 
   // Configure full waveform output path
-  logging::DEBUG("Configuring full waveform writer writer ...");
+  LOG_DEBUG("Configuring full waveform writer writer ...");
   getFullWaveformWriter()->configure(rootDir, prefix, computeWaveform);
 
   // Configure pulse output path
-  logging::DEBUG("Configuring pulse writer ...");
+  LOG_DEBUG("Configuring pulse writer ...");
   getPulseWriter()->configure(rootDir, prefix, writePulse);
 
-  logging::DEBUG("All writers are now configured!");
+  LOG_DEBUG("All writers are now configured!");
 }
 
 // ***  FACADE MEASUREMENT WRITE METHODS  *** //
@@ -365,6 +365,26 @@ FMSWriteFacade::setPulseWriterZipOutput(bool const zipOutput)
                       "could not set PulseWriter zip output flag");
   // Set the zip output flag
   pw->setZipOutput(zipOutput);
+}
+
+bool
+FMSWriteFacade::isMeasurementWriterWriteHitObjectClass() const
+{
+  // Check it is possible to do the operation
+  validateMeasurementWriter(
+    "FMSWriteFacade::isMeasurementWriterWriteHitObjectClass",
+    "could not get MeasurementWriter write hit object class flag");
+  return mw->isWriteHitObjectClass();
+}
+
+void
+FMSWriteFacade::setMeasurementWriterWriteHitObjectClass(
+  bool const writeHitObjectClass)
+{
+  validateMeasurementWriter(
+    "FMSWriteFacade::setMeasurementWriterWriteHitObjectClass",
+    "could not set MeasurementWriter write hit object class flag");
+  mw->setWriteHitObjectClass(writeHitObjectClass);
 }
 
 }

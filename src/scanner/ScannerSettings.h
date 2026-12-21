@@ -70,17 +70,13 @@ public:
    */
   double scanFreq_Hz = 0;
   /**
-   * @brief Beam divergence angle (radians)
-   */
-  double beamDivAngle = 0.003;
-  /**
    * @brief Time interval between trajectory recollections (seconds)
    */
   double trajectoryTimeInterval = 0.0; // In seconds
   /**
    * @brief Optional maximum duration (seconds) for a leg; <=0 disables
    */
-  double maxDuration_s = -1.0;
+  double maxDuration_s = 0.0;
   /**
    * @brief Optional warmup phase (seconds) applied before the first pulse.
    * Deflectors that support this can initialize their internal simulation
@@ -131,7 +127,6 @@ public:
     this->verticalAngleMin_rad = other->verticalAngleMin_rad;
     this->verticalAngleMax_rad = other->verticalAngleMax_rad;
     this->scanFreq_Hz = other->scanFreq_Hz;
-    this->beamDivAngle = other->beamDivAngle;
     this->trajectoryTimeInterval = other->trajectoryTimeInterval;
     this->maxDuration_s = other->maxDuration_s;
     this->opticsWarmupPhase_s = other->opticsWarmupPhase_s;
@@ -190,12 +185,8 @@ public:
       settings->verticalAngleMax_rad = cherries->verticalAngleMax_rad;
     if (hasCherry("scanFreq_Hz"))
       settings->scanFreq_Hz = cherries->scanFreq_Hz;
-    if (hasCherry("beamDivAngle"))
-      settings->beamDivAngle = cherries->beamDivAngle;
     if (hasCherry("trajectoryTimeInterval"))
       settings->trajectoryTimeInterval = cherries->trajectoryTimeInterval;
-    if (hasCherry("maxDuration_s"))
-      settings->maxDuration_s = cherries->maxDuration_s;
     if (hasCherry("opticsWarmupPhase_s"))
       settings->opticsWarmupPhase_s = cherries->opticsWarmupPhase_s;
     if (hasCherry("verticalResolution_rad"))
@@ -203,7 +194,9 @@ public:
     if (hasCherry("horizontalResolution_rad")) {
       settings->horizontalResolution_rad = cherries->horizontalResolution_rad;
     }
-
+    settings->maxDuration_s =
+      cherries->maxDuration_s; // it should always come to cherry, since it is
+                               // xml-only
     // Return settings from cherry picking
     return settings;
   }
@@ -293,7 +286,6 @@ public:
          << "\ttemplate.verticalAngleMax_rad = "
          << baseTemplate->verticalAngleMax_rad << "\n"
          << "\ttemplate.scanFreq_Hz = " << baseTemplate->scanFreq_Hz << "\n"
-         << "\ttemplate.beamDivAngle = " << baseTemplate->beamDivAngle << "\n"
          << "\ttemplate.trajectoryTimeInterval = "
          << baseTemplate->trajectoryTimeInterval << "\n"
          << "\ttemplate.opticsWarmupPhase_s = "
@@ -308,7 +300,6 @@ public:
        << "verticalAngleMin_rad = " << verticalAngleMin_rad << "\n"
        << "verticalAngleMax_rad = " << verticalAngleMax_rad << "\n"
        << "scanFreq_Hz = " << scanFreq_Hz << "\n"
-       << "beamDivAngle = " << beamDivAngle << "\n"
        << "trajectoryTimeInterval = " << trajectoryTimeInterval << "\n"
        << "opticsWarmupPhase_s = " << opticsWarmupPhase_s << "\n"
        << "verticalResolution_rad = " << verticalResolution_rad << "\n"

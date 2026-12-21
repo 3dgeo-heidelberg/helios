@@ -1,13 +1,13 @@
 #include <FMSFacadeFactory.h>
 #include <filems/write/core/MultiVectorialMeasurementWriter.h>
-#include <logging.hpp>
+#include <logger_core.hpp>
 
-#include <boost/filesystem.hpp>
+#include <filesystem>
 
 #include <sstream>
 #include <string>
 
-namespace fs = boost::filesystem;
+namespace fs = std::filesystem;
 
 // ***  BUILD METHODS  *** //
 // *********************** //
@@ -26,8 +26,12 @@ helios::filems::FMSFacadeFactory::buildFacade(std::string const& outdir,
   struct tm* tm = std::localtime(&t);
   char const pathsep = (char)fs::path::preferred_separator;
   std::stringstream ss;
-  ss << outdir << pathsep << survey.name << pathsep
-     << std::put_time(tm, "%Y-%m-%d_%H-%M-%S") << pathsep;
+  ss << outdir;
+  if (!outdir.empty() && outdir.back() != pathsep)
+    ss << pathsep;
+  if (!survey.name.empty())
+    ss << survey.name << pathsep;
+  ss << std::put_time(tm, "%Y-%m-%d_%H-%M-%S") << pathsep;
   std::string rootDir = ss.str();
   bool rootDirExists = fs::exists(rootDir);
   for (size_t i = 0; i < 98 && rootDirExists; ++i) {
@@ -45,7 +49,7 @@ helios::filems::FMSFacadeFactory::buildFacade(std::string const& outdir,
   }
   // Create the root directory
   fs::create_directories(rootDir);
-  logging::INFO("Output directory: \"" + rootDir + "\"");
+  LOG_INFO("Output directory: \"" + rootDir + "\"");
 
   // Create FMS facade
   std::shared_ptr<FMSFacade> fms = std::make_shared<FMSFacade>();
@@ -72,10 +76,13 @@ helios::filems::FMSFacadeFactory::buildFacade(std::string const& outdir,
       std::make_shared<VectorialMeasurementWriter>());
   }
   fmsWrite.getMeasurementWriter()->setScanner(survey.scanner);
+  fmsWrite.getMeasurementWriter()->setSceneShift(
+    survey.requireScene().getShift());
   fmsWrite.setMeasurementWriterLasOutput(lasOutput);
   fmsWrite.setMeasurementWriterLas10(las10);
   fmsWrite.setMeasurementWriterZipOutput(zipOutput);
   fmsWrite.setMeasurementWriterLasScale(lasScale);
+  fmsWrite.getMeasurementWriter()->setLasIntensity(intensity);
 
   // Configure trajectory writer
   fmsWrite.setTrajectoryWriter(std::make_shared<TrajectoryWriter>());
@@ -85,11 +92,11 @@ helios::filems::FMSFacadeFactory::buildFacade(std::string const& outdir,
   // Configure full waveform writer
   fmsWrite.setFullWaveformWriter(
     std::make_shared<VectorialFullWaveformWriter>());
-  fmsWrite.setFullWaveformWriterZipOutput(zipOutput);
+  fmsWrite.setFullWaveformWriterZipOutput(false); // Never zip
 
   // Configure pulse writer
   fmsWrite.setPulseWriter(std::make_shared<VectorialPulseWriter>());
-  fmsWrite.setPulseWriterZipOutput(zipOutput);
+  fmsWrite.setPulseWriterZipOutput(false); // Never zip
 
   // Return
   return fms;

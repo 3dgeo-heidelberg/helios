@@ -5,6 +5,7 @@
 #include <Rotation.h>
 #include <scanner/SimulatedPulse.h>
 class Scanner;
+class Scene;
 
 #include <glm/glm.hpp>
 
@@ -37,7 +38,7 @@ public:
   /**
    * @brief Default constructor for scanning pulse process
    */
-  ScanningPulseProcess(std::shared_ptr<Scanner> scanner);
+  ScanningPulseProcess(std::shared_ptr<Scanner> scanner, Scene& scene);
   virtual ~ScanningPulseProcess() = default;
 
   // ***  PULSE COMPUTATION  *** //
@@ -58,6 +59,12 @@ public:
    *  override this method if it needs to handle anything at on leg complete.
    */
   virtual inline void onLegComplete() {}
+  /**
+   * @brief Flush pending pulse tasks to reach a quiescent computation state.
+   *
+   * Default implementation does nothing.
+   */
+  virtual inline void flushPending() {}
   /**
    * @brief Handle behavior of scanning pulse process once simulation has
    *  finished.
@@ -101,16 +108,4 @@ public:
    * @see ScanningPulseProcess::allMeasurementsMutex
    */
   std::shared_ptr<std::mutex>& getAllMeasurementsMutex() const;
-  /**
-   * @brief Obtain the scanner's cycle measurements vector
-   * @return Scanner's cycle measurements vector
-   * @see ScanningPulseProcess::cycleMeasurements
-   */
-  std::shared_ptr<std::vector<Measurement>>& getCycleMeasurements() const;
-  /**
-   * @brief Obtain the scanner's cycle measurements mutex
-   * @return Scanner's cycle measurements mutex
-   * @see ScanningPulseProcess::cycleMeasurementsMutex
-   */
-  std::shared_ptr<std::mutex>& getCycleMeasurementsMutex() const;
 };

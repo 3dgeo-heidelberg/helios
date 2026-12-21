@@ -1,6 +1,7 @@
 #pragma once
 
 #include <SurveyPlayback.h>
+#include <filems/util/LasIntensitySettings.h>
 
 #include <string>
 #include <vector>
@@ -39,18 +40,11 @@ public:
    *  True means platform noise is disabled, false means it is enabled
    * @param legNoiseDisabled Flag to specify leg noise disabled.
    *  True means leg noise is disabled, false means it is enabled
-   * @param rebuildScene Flag to specify rebuild scene policy. True means
-   *  scene will be built even when a previously built scene has been found,
-   *  false means previously built scene will be used when available
-   * @param writeScene Flag to specify scene writing policy. True means
-   *  the scene will be written if it is created during asset loading,
-   *  false means it will not. Note that if the scene is read, it will not
-   *  be written (no matter the flag).
    * @param lasOutput Flag to specify LAS output format. True implies using
    *  LAS output format, false implies don't
    * @param las10 Flag to specify that the output format must be LAS v1.0.
-   * @param zipOutput Flag to specify output zipping. True implies output
-   *  will be zipped, false means it will not
+   * @param zipOutput Flag to specify compressed LAS output (LAZ).
+   *  It only applies when LAS output is enabled.
    * @param fixedIncidenceAngle Flag to specify usage of fixed incidence
    *  angle. True means fixed incidence angle will be used, false implies
    *  it will not
@@ -62,8 +56,6 @@ public:
    *  of the KDTree
    * @param sahLossNodes Specify the number of nodes used to find the optimal
    *  split point when SAH or the number of samples if fast SAH is used
-   * @param legacyEnergyModel Whether to use the legacy energy model (true)
-   *  or not (false).
    */
   void init(std::string surveyPath,
             std::vector<std::string> assetsPath,
@@ -79,8 +71,6 @@ public:
             bool splitByChannel = false,
             bool platformNoiseDisabled = false,
             bool legNoiseDisabled = false,
-            bool rebuildScene = false,
-            bool writeScene = true,
             bool lasOutput = false,
             bool las10 = false,
             bool zipOutput = false,
@@ -91,7 +81,7 @@ public:
             size_t kdtJobs = 1,
             size_t kdtGeomJobs = 1,
             size_t sahLossNodes = 21,
-            bool legacyEnergyModel = true);
+            filems::LasIntensitySettings intensity = {});
 
   /**
    * @brief Release the resources of the lidar simulation (typically this

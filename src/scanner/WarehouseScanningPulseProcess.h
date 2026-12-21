@@ -89,6 +89,7 @@ public:
    */
   WarehouseScanningPulseProcess(
     std::shared_ptr<Scanner> scanner,
+    Scene& scene,
     PulseTaskDropper& dropper,
     PulseWarehouseThreadPool& pool,
     RandomnessGenerator<double>& randGen1,
@@ -121,6 +122,7 @@ public:
    *  dropper
    */
   void onLegComplete() override;
+  void flushPending() override;
   /**
    * @brief Handle shutdown of warehouse thread pool (final join)
    * @see WarehouseThreadPool::finish

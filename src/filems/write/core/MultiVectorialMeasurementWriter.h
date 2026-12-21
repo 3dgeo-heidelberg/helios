@@ -39,8 +39,7 @@ public:
              bool const zipOutput,
              double const lasScale,
              glm::dvec3 shift,
-             double const minIntensity,
-             double const deltaIntensity) const override
+             LasIntensitySettings intensity) const override
   {
     // Extract path without extension, and the extension itself
     std::string ext;
@@ -50,27 +49,22 @@ public:
     std::vector<std::string> paths;
     std::vector<double> scaleFactors;
     std::vector<glm::dvec3> shifts;
-    std::vector<double> minIntensities;
-    std::vector<double> deltaIntensities;
     size_t const nDevs = scanner->getNumDevices();
     for (size_t i = 0; i < nDevs; ++i) {
       paths.push_back(FileUtils::craftPathWithSuffix(
         pathNonExt, "_dev" + scanner->getDeviceId(i), ext));
       scaleFactors.push_back(lasScale);
       shifts.push_back(shift);
-      minIntensities.push_back(0.0);
-      deltaIntensities.push_back(1000000.0);
     }
     // Build and return the multi vectorial writer
     return SyncFileMeasurementWriterFactory::makeMultiVectorialWriter(
-      type,            // Writer type
-      paths,           // Output path
-      zipOutput,       // Zip flag
-      scaleFactors,    // Scale factor
-      shifts,          // Offset
-      minIntensities,  // Min intensity
-      deltaIntensities // Delta intensity
-    );
+      type,         // Writer type
+      paths,        // Output path
+      zipOutput,    // Zip flag
+      scaleFactors, // Scale factor
+      shifts,       // Offset
+      intensity,
+      isWriteHitObjectClass());
   }
 };
 

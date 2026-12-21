@@ -2,6 +2,7 @@
 
 #include <scanner/Scanner.h>
 #include <scanner/ScanningDevice.h>
+#include <stdexcept>
 
 /**
  * @author Alberto M. Esmoris Pena
@@ -22,6 +23,8 @@ protected:
 public:
   // ***  CONSTRUCTION / DESTRUCTION  *** //
   // ************************************ //
+  SingleScanner(ScanningDevice const& device, std::string const& id);
+
   /**
    * @brief SingleScanner constructor from given values
    * @see Scanner::Scanner
@@ -32,20 +35,19 @@ public:
     glm::dvec3 const beamOrigin,
     Rotation const beamOrientation,
     std::list<int> const& pulseFreqs,
-    double const pulseLength_ns,
+    double const pulseLength_s,
     std::string const id,
-    double const averagePower,
-    double const beamQuality,
+    double const pulseAmplitude,
     double const efficiency,
     double const receiverDiameter,
-    double const atmosphericVisibility,
+    double const atmosphericVisibility_m,
     int const wavelength,
-    std::shared_ptr<UnivarExprTreeNode<double>> rangeErrExpr = nullptr,
     bool const writeWaveform = false,
     bool const writePulse = false,
     bool const calcEchowidth = false,
     bool const fullWaveNoise = false,
-    bool const platformNoiseDisabled = false);
+    bool const platformNoiseDisabled = false,
+    std::shared_ptr<UnivarExprTreeNode<double>> rangeErrExpr = nullptr);
   /**
    * @brief Copy constructor for the SingleScanner
    * @param scanner The scanner to be copied
@@ -78,7 +80,7 @@ public:
   /**
    * @see Scanner::prepareSimulation
    */
-  void prepareSimulation(bool const legacyEnergyModel = false) override;
+  void prepareSimulation() override;
   /**
    * @see Scanner::applySettings
    */
@@ -87,15 +89,17 @@ public:
   /**
    * @see Scanner::doSimStep(unsigned int, double const)
    */
-  void doSimStep(unsigned int legIndex, double const currentGpsTime) override;
+  void doSimStep(unsigned int legIndex,
+                 double const currentGpsTime,
+                 Scene& scene) override;
   /**
    * @see Scanner::calcRaysNumber(size_t const)
    */
   void calcRaysNumber(size_t const idx) override { scanDev.calcRaysNumber(); }
   /**
-   * @see Scanner::prepareDiscretization
+   * @see Scanner::preparePulse
    */
-  void prepareDiscretization(size_t const idx) override;
+  void preparePulse(size_t const idx) override;
   /**
    * @see Scanner::calcAbsoluteBeamAttitude
    */
@@ -119,7 +123,7 @@ public:
    */
   void computeSubrays(
     std::function<void(Rotation const& subrayRotation,
-                       int const subrayRadiusStep,
+                       std::size_t subrayIndex,
                        NoiseSource<double>& intersectionHandlingNoiseSource,
                        std::map<double, double>& reflections,
                        vector<RaySceneIntersection>& intersects
@@ -143,33 +147,36 @@ public:
    */
   bool initializeFullWaveform(double const minHitDist_m,
                               double const maxHitDist_m,
-                              double& minHitTime_ns,
-                              double& maxHitTime_ns,
-                              double& nsPerBin,
-                              double& distanceThreshold,
-                              int& peakIntensityIndex,
-                              int& numFullwaveBins,
+                              WaveformGrid& grid,
                               size_t const idx) override;
   /**
-   * @see Scanner::calcIntensity
+   * @see Scanner::computeReceivedPower
+   *
+   * Received peak power in watts; range in metres, incidence cosine in [-1, 1].
    */
-  double calcIntensity(double const incidenceAngle,
-                       double const targetRange,
-                       Material const& mat,
-                       int const subrayRadiusStep,
-                       size_t const idx
+  double computeReceivedPower(
+    double const incidenceCosine,
+    double const targetRange,
+    Material const& mat,
+    std::size_t subrayIndex,
+    size_t const idx
 #if DATA_ANALYTICS >= 2
-                       ,
-                       std::vector<std::vector<double>>& calcIntensityRecords
+    ,
+    std::vector<std::vector<double>>& radiometryRecords
 #endif
   ) const override;
-  /**
-   * @see Scanner::calcIntensity
-   */
-  double calcIntensity(double const targetRange,
-                       double const sigma,
-                       int const subrayRadiusStep,
-                       size_t const idx) const override;
+  /** Dimensionless received/whole-beam peak-power ratio, including subray
+   * share. */
+  double computePowerRatio(double const incidenceCosine,
+                           double const targetRange,
+                           Material const& mat,
+                           std::size_t subrayIndex,
+                           size_t const idx
+#if DATA_ANALYTICS >= 2
+                           ,
+                           std::vector<std::vector<double>>& radiometryRecords
+#endif
+  ) const override;
 
   // ***  GETTERs and SETTERs  *** //
   // ***************************** //
@@ -180,6 +187,11 @@ public:
   {
     return scanDev;
   }
+  /**
+   * @brief Replace the scanning device owned by this scanner.
+   * @param device The device to copy into the scanner
+   */
+  void setScanningDevice(ScanningDevice const& device);
   /**
    * @see Scanner::setDeviceIndex
    */
@@ -208,69 +220,78 @@ public:
   /**
    * @see Scanner::getNumRays
    */
-  int getNumRays(size_t const idx) const override { return scanDev.numRays; }
+  std::size_t getNumRays(size_t const idx) const override
+  {
+    return scanDev.numRays;
+  }
   /**
    * @see Scanner::setNumRays
    */
-  void setNumRays(int const numRays, size_t const idx) override
+  void setNumRays(std::size_t numRays, size_t const idx) override
   {
     scanDev.numRays = numRays;
   }
   /**
-   * @see Scanner::getPulseLength_ns
+   * @see Scanner::getPulseLength
    */
-  double getPulseLength_ns(size_t const idx) const override
+  double getPulseLength(size_t const idx) const override
   {
-    return scanDev.pulseLength_ns;
+    return scanDev.pulseLength_s;
   }
   /**
-   * @see Scanner::setPulseLength_ns
+   * @see Scanner::setPulseLength
    */
-  void setPulseLength_ns(double const pulseLength_ns, size_t const idx) override
+  void setPulseLength(double const pulseLength_s, size_t const idx) override
   {
-    scanDev.pulseLength_ns = pulseLength_ns;
+    scanDev.setPulseLength(pulseLength_s);
   }
   /**
    * @see Scanner::getBeamDivergence
    */
   double getBeamDivergence(size_t const idx) const override
   {
-    return scanDev.beamDivergence_rad;
+    return scanDev.beamDivergenceX_rad;
   }
   /**
    * @see Scanner::setBeamDivergence
    */
   void setBeamDivergence(double const beamDivergence, size_t const idx) override
   {
-    scanDev.beamDivergence_rad = beamDivergence;
+    scanDev.setBeamDivergence(beamDivergence);
+  }
+  double getBeamRotation(size_t const idx = 0) const override
+  {
+    if (idx != 0)
+      throw std::out_of_range("Scanner channel index out of range");
+    return scanDev.getBeamRotation();
+  }
+  void setBeamRotation(double radians, size_t const idx = 0) override
+  {
+    if (idx != 0)
+      throw std::out_of_range("Scanner channel index out of range");
+    scanDev.setBeamRotation(radians);
+  }
+  double getBeamDivergenceY(size_t const idx = 0) const override
+  {
+    return scanDev.getBeamDivergenceY();
+  }
+  void setBeamDivergences(double x, double y, size_t const idx = 0) override
+  {
+    scanDev.setBeamDivergences(x, y);
   }
   /**
-   * @see Scanner::getAveragePower
+   * @see Scanner::getPulseAmplitude
    */
-  double getAveragePower(size_t const idx) const override
+  double getPulseAmplitude(size_t const idx) const override
   {
-    return scanDev.averagePower_w;
+    return scanDev.pulseAmplitude_W;
   }
   /**
-   * @see Scanner::setAveragePower
+   * @see Scanner::setPulseAmplitude
    */
-  void setAveragePower(double const averagePower, size_t const idx) override
+  void setPulseAmplitude(double const pulseAmplitude, size_t const idx) override
   {
-    scanDev.averagePower_w = averagePower;
-  }
-  /**
-   * @see Scanner::getBeamQuality
-   */
-  double getBeamQuality(size_t const idx) const override
-  {
-    return scanDev.beamQuality;
-  }
-  /**
-   * @see Scanner::setBeamQuality
-   */
-  void setBeamQuality(double const beamQuality, size_t const idx) override
-  {
-    scanDev.beamQuality = beamQuality;
+    scanDev.setPulseAmplitude(pulseAmplitude);
   }
   /**
    * @see Scanner::getEfficiency
@@ -306,14 +327,14 @@ public:
    */
   double getVisibility(size_t const idx) const override
   {
-    return scanDev.visibility_km;
+    return scanDev.visibility_m;
   }
   /**
    * @see Scanner::setVisibility
    */
   void setVisibility(double const visibility, size_t const idx) override
   {
-    scanDev.visibility_km = visibility;
+    scanDev.visibility_m = visibility;
   }
   /**
    * @see Scanner::getWavelength
@@ -343,21 +364,6 @@ public:
                                 size_t const idx) override
   {
     scanDev.atmosphericExtinction = atmosphericExtinction;
-  }
-  /**
-   * @see Scanner::getBeamWaistRadius
-   */
-  double getBeamWaistRadius(size_t const idx) const override
-  {
-    return scanDev.beamWaistRadius;
-  }
-  /**
-   * @see Scanner::setBeamWaistRadius
-   */
-  void setBeamWaistRadius(double const beamWaistRadius,
-                          size_t const idx) override
-  {
-    scanDev.beamWaistRadius = beamWaistRadius;
   }
   /**
    * @see Scanner::getHeadRelativeEmitterPosition
@@ -402,17 +408,6 @@ public:
   Rotation& getHeadRelativeEmitterAttitudeByRef(size_t const idx = 0) override
   {
     return scanDev.headRelativeEmitterAttitude;
-  }
-  /**
-   * @see Scanner::getBt2
-   */
-  double getBt2(size_t const idx) const override { return scanDev.cached_Bt2; }
-  /**
-   * @see Scanner::setBt2
-   */
-  void setBt2(double const bt2, size_t const idx) override
-  {
-    scanDev.cached_Bt2 = bt2;
   }
   /**
    * @see Scanner::getDr2
@@ -512,54 +507,9 @@ public:
   {
     scanDev.maxNOR = maxNOR;
   }
-  /**
-   * @see Scanner::getNumTimeBins(size_t const)
-   */
-  int getNumTimeBins(size_t const idx) const override
+  PulseShape const& getPulseModel(size_t idx) const override
   {
-    return scanDev.numTimeBins;
-  }
-  /**
-   * @see Scanner::setNumTimeBins(int const, size_t const)
-   */
-  void setNumTimeBins(int const numTimeBins, size_t const idx) override
-  {
-    scanDev.numTimeBins = numTimeBins;
-  }
-  /**
-   * @see Scanner::getPeakIntensityIndex(size_t const)
-   */
-  int getPeakIntensityIndex(size_t const idx) const override
-  {
-    return scanDev.peakIntensityIndex;
-  }
-  /**
-   * @see Scanner::setPeakIntensityIndex(int const, size_t const)
-   */
-  void setPeakIntensityIndex(int const pii, size_t const idx) override
-  {
-    scanDev.peakIntensityIndex = pii;
-  }
-  /**
-   * @see Scanner::getTimeWave(size_t const)
-   */
-  std::vector<double>& getTimeWave(size_t const idx) override
-  {
-    return scanDev.time_wave;
-  }
-  /**
-   * @see Scanner::setTimeWave(std::vector<double> &, size_t const)
-   */
-  void setTimeWave(std::vector<double>& timewave, size_t const idx) override
-  {
-    scanDev.time_wave = timewave;
-  }
-  /**
-   * @see Scanner::setTimeWave(std::vector<double> &&, size_t const)
-   */
-  void setTimeWave(std::vector<double>&& timewave, size_t const idx) override
-  {
-    scanDev.time_wave = timewave;
+    return scanDev.getPulseModel();
   }
   /**
    * @see Scanner::setReceivedEnergyMin(double const, size_t const)

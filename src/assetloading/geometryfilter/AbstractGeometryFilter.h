@@ -1,10 +1,12 @@
 #pragma once
 
+#include <filesystem>
 #include <map>
 #include <string>
-
+namespace fs = std::filesystem;
 #include "Material.h"
 #include "ScenePart.h"
+#include <logger_core.hpp>
 
 #include "maths/Rotation.h"
 
@@ -38,7 +40,7 @@ public:
   /**
    * @brief Available materials
    */
-  std::map<std::string, Material> materials;
+  std::map<std::string, std::shared_ptr<Material>> materials;
 
   /**
    * @brief ScenePart used to build the output. Not strictly necessary for
@@ -98,8 +100,7 @@ public:
   // ******************* //
   /**
    * @brief Parse materials specified through "matfile", which can be
-   * concreted through "matname" parameter. It can also handle random
-   * materials when parameter "randomMaterials" is set.
+   * selected through "matname" parameter.
    * @return Vector of shared pointers to parsed materials
    */
   std::vector<std::shared_ptr<Material>> parseMaterials();

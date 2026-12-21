@@ -24,15 +24,12 @@ project(Helios++
   LANGUAGES C CXX
   DESCRIPTION "Helios software for LiDAR simulations")
 
+if(MSVC)
+  set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreadedDLL")
+endif()
+
 # We also store relevant CMake modules in the cmake/ directory
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_SOURCE_DIR}/cmake/")
-
-# Set CMake policies for this project
-
-# We allow <Package>_ROOT (env) variables for locating dependencies
-cmake_policy(SET CMP0074 NEW)
-# We allow target_sources to convert relative paths to absolute paths
-cmake_policy(SET CMP0076 NEW)
 
 # Initialize some default paths
 include(GNUInstallDirs)
@@ -50,6 +47,14 @@ option(BUILD_DOCS "Enable building of documentation" ON)
 option(HELIOS_DATA_ANALYTICS "Enable data analytics mode used for debugging internal state" OFF)
 option(HELIOS_BUDDING_METRICS "Enable budding metrics for debugging" OFF)
 option(HELIOS_PCL "Enable PCL support for debugging visualization" OFF)
+option(HELIOS_DOCS_ONLY "Configure only documentation targets" OFF)
+
+# If we are e.g. running on RTD, skip everything except Doxygen
+if(HELIOS_DOCS_ONLY)
+  set(BUILD_DOCS ON)
+  add_subdirectory(doc)
+  return()
+endif()
 
 # Add a library for Helios that both the executable and the Python bindings can link against
 add_library(helios)
@@ -58,10 +63,11 @@ add_library(helios)
 find_package(GDAL CONFIG REQUIRED)
 find_package(tinyxml2 REQUIRED)
 find_package(glm REQUIRED)
-find_package(Boost REQUIRED COMPONENTS thread regex filesystem serialization iostreams random)
+find_package(Boost REQUIRED COMPONENTS thread regex iostreams random)
 find_package(Armadillo REQUIRED)
 find_package(LAPACK REQUIRED)
 find_package(BLAS REQUIRED)
+find_package(cereal CONFIG REQUIRED)
 
 # LasTools's CMake is not Modern CMake yet, so we have to use old-style find_package
 # that uses the provoded FindLASTools.cmake file. I double-checked, November 2025 and
@@ -102,10 +108,9 @@ target_link_libraries(helios
     Boost::headers
     Boost::thread
     Boost::regex
-    Boost::filesystem
-    Boost::serialization
     Boost::iostreams
     Boost::random
+    cereal::cereal
     ${LASTOOLS_LIBRARIES}
 )
 
@@ -124,7 +129,8 @@ target_compile_definitions(helios
 
 # Ensure Windows-specific compile options
 if(WIN32 OR MSVC)
-  target_compile_definitions(helios PUBLIC WIN32_LEAN_AND_MEAN _OS_WINDOWS_)
+  target_compile_definitions(helios PUBLIC WIN32_LEAN_AND_MEAN NOMINMAX _OS_WINDOWS_ _USE_MATH_DEFINES)
+  target_compile_options(helios PUBLIC /bigobj /EHsc)
 endif()
 
 # Enable data analytics code if requested
@@ -135,34 +141,41 @@ if(HELIOS_BUDDING_METRICS)
   target_compile_definitions(helios PUBLIC BUDDING_METRICS=ON)
 endif()
 
+# Create test suite
+include(CTest)
+if(BUILD_TESTING)
+  find_package(Catch2 3 REQUIRED)
+  add_executable(helios_test)
+  add_test(NAME helios_test COMMAND helios_test)
+  target_link_libraries(helios_test PRIVATE helios Catch2::Catch2WithMain)
+  set_tests_properties(helios_test PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+endif()
+
 # Add the HelIOS++ executable
 add_executable(helios++)
 
 target_link_libraries(helios++ PRIVATE helios)
 
 if(BUILD_PYTHON)
-  find_package(Python COMPONENTS Interpreter Development)
-  find_package(Boost REQUIRED COMPONENTS python)
-
-  add_library(_pyhelios MODULE)
-
-  target_link_libraries(_pyhelios
-  PRIVATE
-    helios
-    Boost::python
-    Python::Module
-  )
-
-  # Control the output name of the produced shared library
-  set_target_properties(_pyhelios PROPERTIES PREFIX "")
-  set_target_properties(_pyhelios PROPERTIES OUTPUT_NAME "_pyhelios")
-  if(WIN32)
-    set_target_properties(_pyhelios PROPERTIES SUFFIX ".pyd")
+  find_package(pybind11 CONFIG REQUIRED)
+  include_directories(${Python_INCLUDE_DIRS})
+  include_directories(${CMAKE_SOURCE_DIR}/src/python)
+  pybind11_add_module(_helios MODULE python/helios/helios_python.cpp)
+  if(MSVC)
+    target_compile_options(_helios PUBLIC /bigobj)
   endif()
+  target_link_libraries(_helios PUBLIC helios pybind11::module)
+  install(TARGETS _helios DESTINATION .)
 endif()
 
 # Traverse the source tree to add all relevant sources
 add_subdirectory(src)
+
+# Create benchmarks
+if(BUILD_BENCHMARKS)
+  find_package(benchmark REQUIRED)
+  add_subdirectory(benchmarks)
+endif()
 
 # Add documentation building through the CMake build system
 if(BUILD_DOCS)
@@ -175,16 +188,8 @@ endif()
 install(
   TARGETS
     helios++
-  DESTINATION pyhelios/bin
+  DESTINATION helios/bin
 )
-
-if(BUILD_PYTHON)
-  install(
-    TARGETS
-      _pyhelios
-    DESTINATION .
-  )
-endif()
 
 if(HELIOS_HEADERCHECK)
   add_subdirectory(tests/headercheck)

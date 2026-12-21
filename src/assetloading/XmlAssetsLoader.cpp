@@ -1,5 +1,5 @@
-#include "logging.hpp"
 #include <HeliosException.h>
+#include <logger_core.hpp>
 #include <scanner/MultiScanner.h>
 #include <scanner/SingleScanner.h>
 
@@ -8,14 +8,15 @@
 
 #include <cmath>
 #include <sstream>
+#include <utility>
 #include <vector>
 
 #include <glm/gtx/norm.hpp>
 
 #include <boost/algorithm/string.hpp>
-#include <boost/filesystem.hpp>
 #include <boost/lexical_cast.hpp>
-namespace fs = boost::filesystem;
+#include <filesystem>
+namespace fs = std::filesystem;
 
 #include "typedef.h"
 #include <XmlUtils.h>
@@ -46,6 +47,100 @@ namespace fs = boost::filesystem;
 #include "MathConverter.h"
 #include "TimeWatcher.h"
 
+namespace {
+double
+readBeamRotation(tinyxml2::XMLElement* node, double inheritedRadians)
+{
+  if (!XmlUtils::hasAttribute(node, "beamRotation_deg"))
+    return inheritedRadians;
+
+  double const degrees =
+    XmlUtils::getAttributeCast<double>(node, "beamRotation_deg", 0.0);
+  if (!std::isfinite(degrees))
+    throw std::invalid_argument("beamRotation_deg must be finite");
+
+  /* Reduce before conversion so even large finite degree values are safe. */
+  return normalizeBeamRotation(
+    MathConverter::degreesToRadians(std::fmod(degrees, 360.0)));
+}
+
+// A node specifies a complete pair; an absent node-level setting inherits.
+std::pair<double, double>
+readBeamDivergences(tinyxml2::XMLElement* node,
+                    double inheritedX,
+                    double inheritedY)
+{
+  bool const scalar = XmlUtils::hasAttribute(node, "beamDivergence_rad");
+  bool const hasX = XmlUtils::hasAttribute(node, "beamDivergenceX_rad");
+  bool const hasY = XmlUtils::hasAttribute(node, "beamDivergenceY_rad");
+  double x = inheritedX, y = inheritedY;
+  if (scalar)
+    x = y = XmlUtils::getAttributeCast<double>(node, "beamDivergence_rad", x);
+  if (hasX)
+    x = XmlUtils::getAttributeCast<double>(node, "beamDivergenceX_rad", x);
+  if (hasY)
+    y = XmlUtils::getAttributeCast<double>(node, "beamDivergenceY_rad", y);
+  if (!scalar && hasX != hasY) {
+    if (hasX)
+      y = x;
+    else
+      x = y;
+  }
+  return { x, y };
+}
+
+BeamOriginShift
+readBeamOriginShift(tinyxml2::XMLElement* node, BeamOriginShift inherited = {})
+{
+  auto number = [&](char const* name) -> std::optional<double> {
+    auto value = node->Attribute(name);
+    if (!value)
+      return {};
+    try {
+      return boost::lexical_cast<double>(value);
+    } catch (boost::bad_lexical_cast const&) {
+      throw std::invalid_argument(std::string("Invalid ") + name +
+                                  " at XML line " +
+                                  std::to_string(node->GetLineNum()));
+    }
+  };
+  if (node->Attribute("beamOriginShiftEnabled") &&
+      node->QueryBoolAttribute("beamOriginShiftEnabled", &inherited.enabled) !=
+        tinyxml2::XML_SUCCESS)
+    throw std::invalid_argument("Invalid beamOriginShiftEnabled at XML line " +
+                                std::to_string(node->GetLineNum()));
+  if (auto z = number("beamReferencePosition_m"))
+    inherited.referencePosition_m = *z;
+  auto radius = number("beamRadius_m");
+  auto x = number("beamRadiusX_m");
+  auto y = number("beamRadiusY_m");
+  // A local radius specification replaces the inherited pair. An unspecified
+  // axis can then be inferred from the shared apex and this channel's
+  // divergence.
+  if (radius || x || y) {
+    inherited.radiusX_m = x ? x : radius;
+    inherited.radiusY_m = y ? y : radius;
+  }
+  return inherited;
+}
+
+void
+applyBeamGeometry(ScanningDevice& device,
+                  tinyxml2::XMLElement* node,
+                  std::pair<double, double> divergences,
+                  BeamOriginShift shift)
+{
+  try {
+    device.setBeamGeometry(divergences.first, divergences.second, shift);
+  } catch (std::invalid_argument const& e) {
+    throw std::invalid_argument(std::string(node->Name()) + " at XML line " +
+                                std::to_string(node->GetLineNum()) + ": " +
+                                e.what());
+  }
+}
+
+}
+
 // ***  CONSTANTS  *** //
 // ******************* //
 std::string const XmlAssetsLoader::defaultScannerSettingsMsg =
@@ -62,15 +157,21 @@ XmlAssetsLoader::XmlAssetsLoader(std::string& filePath,
   , sceneLoader(assetsDir)
 {
   auto xmlFile = locateAssetFile(filePath);
+  if (!fs::exists(xmlFile)) {
+    std::stringstream ss;
+    ss << "Provided filepath was not found among the asset directories: "
+       << filePath;
+    throw HeliosException(ss.str());
+  }
 
   xmlDocFilename = xmlFile.filename().string();
   xmlDocFilePath = xmlFile.parent_path().string();
-  logging::INFO("xmlDocFilename: " + xmlDocFilename);
-  logging::INFO("xmlDocFilePath: " + xmlDocFilePath);
+  LOG_INFO("xmlDocFilename: " + xmlDocFilename);
+  LOG_INFO("xmlDocFilePath: " + xmlDocFilePath);
 
   tinyxml2::XMLError result = doc.LoadFile(xmlFile.string().c_str());
   if (result != tinyxml2::XML_SUCCESS) {
-    logging::ERR("ERROR: loading " + filePath + " failed.");
+    throw HeliosException("ERROR: loading " + filePath + " failed.");
   }
 
   makeDefaultTemplates();
@@ -84,8 +185,7 @@ XmlAssetsLoader::createAssetFromXml(std::string type,
                                     void* extraOutput)
 {
   if (assetNode == nullptr) {
-    logging::ERR("ERROR: Asset definition XML node is null!");
-    exit(-1);
+    throw HeliosException("Asset definition XML node is null!");
   }
 
   std::shared_ptr<Asset> result = nullptr;
@@ -97,8 +197,8 @@ XmlAssetsLoader::createAssetFromXml(std::string type,
   } else if (type == "scanner") {
     result = std::dynamic_pointer_cast<Asset>(createScannerFromXml(assetNode));
   } else if (type == "scene") {
-    result = std::dynamic_pointer_cast<Asset>(sceneLoader.createSceneFromXml(
-      assetNode, xmlDocFilePath, (SerialSceneWrapper::SceneType*)extraOutput));
+    result = std::dynamic_pointer_cast<Asset>(
+      sceneLoader.createSceneFromXml(assetNode, xmlDocFilePath));
   } else if (type == "scannerSettings") {
     result =
       std::dynamic_pointer_cast<Asset>(createScannerSettingsFromXml(assetNode));
@@ -106,10 +206,12 @@ XmlAssetsLoader::createAssetFromXml(std::string type,
     result =
       std::dynamic_pointer_cast<Asset>(createFWFSettingsFromXml(assetNode));
   } else {
-    logging::ERR("ERROR: Unknown asset type: " + type);
-    exit(-1);
+    throw HeliosException("Unknown asset type: " + type);
   }
 
+  if (result == nullptr) {
+    throw HeliosException("Failed to create asset of type: " + type);
+  }
   // Read "asset" properties:
   result->id =
     XmlUtils::getAttributeCast<std::string>(assetNode, "id", std::string(""));
@@ -132,8 +234,7 @@ XmlAssetsLoader::createProceduralAssetFromXml(std::string const& type,
     result = std::dynamic_pointer_cast<Asset>(
       procedurallyCreatePlatformFromXml(type, id));
   } else {
-    logging::ERR("ERROR: Unknown procedurally created asset type: " + type);
-    exit(-1);
+    throw HeliosException("Unknown procedurally created asset type: " + type);
   }
   return result;
 }
@@ -154,7 +255,7 @@ XmlAssetsLoader::createPlatformFromXml(tinyxml2::XMLElement* platformNode)
   } else if (type.compare("multicopter") == 0) {
     platform = std::shared_ptr<Platform>(new HelicopterPlatform());
   } else {
-    logging::INFO("No platform type specified. Using static platform.");
+    LOG_INFO("No platform type specified. Using static platform.");
   }
 
   // Read SimplePhysicsPlatform related stuff
@@ -203,8 +304,8 @@ XmlAssetsLoader::createPlatformFromXml(tinyxml2::XMLElement* platformNode)
     platform->cfg_device_relativeMountAttitude =
       XmlUtils::createRotationFromXml(scannerMountNode);
   } catch (std::exception& e) {
-    logging::WARN(std::string("No scanner orientation defined.\nEXCEPTION: ") +
-                  e.what());
+    LOG_WARN(std::string("No scanner orientation defined.\nEXCEPTION: ") +
+             e.what());
   }
 
   // ########## BEGIN Read Platform noise specification ##########
@@ -214,21 +315,21 @@ XmlAssetsLoader::createPlatformFromXml(tinyxml2::XMLElement* platformNode)
     platform->positionXNoiseSource =
       XmlUtils::createNoiseSource(positionXNoise);
   } else
-    logging::DEBUG("No default platform position X noise was specified");
+    LOG_DEBUG("No default platform position X noise was specified");
   tinyxml2::XMLElement* positionYNoise =
     platformNode->FirstChildElement("positionYNoise");
   if (positionYNoise != nullptr) {
     platform->positionYNoiseSource =
       XmlUtils::createNoiseSource(positionYNoise);
   } else
-    logging::DEBUG("No default platform position Y noise was specified");
+    LOG_DEBUG("No default platform position Y noise was specified");
   tinyxml2::XMLElement* positionZNoise =
     platformNode->FirstChildElement("positionZNoise");
   if (positionZNoise != nullptr) {
     platform->positionZNoiseSource =
       XmlUtils::createNoiseSource(positionZNoise);
   } else
-    logging::DEBUG("No default platform position Z noise was specified");
+    LOG_DEBUG("No default platform position Z noise was specified");
 
   tinyxml2::XMLElement* attitudeXNoise =
     platformNode->FirstChildElement("attitudeXNoise");
@@ -236,21 +337,21 @@ XmlAssetsLoader::createPlatformFromXml(tinyxml2::XMLElement* platformNode)
     platform->attitudeXNoiseSource =
       XmlUtils::createNoiseSource(attitudeXNoise);
   } else
-    logging::DEBUG("No default platform attitude X noise was specified");
+    LOG_DEBUG("No default platform attitude X noise was specified");
   tinyxml2::XMLElement* attitudeYNoise =
     platformNode->FirstChildElement("attitudeYNoise");
   if (attitudeYNoise != nullptr) {
     platform->attitudeYNoiseSource =
       XmlUtils::createNoiseSource(attitudeYNoise);
   } else
-    logging::DEBUG("No default platform attitude Y noise was specified");
+    LOG_DEBUG("No default platform attitude Y noise was specified");
   tinyxml2::XMLElement* attitudeZNoise =
     platformNode->FirstChildElement("attitudeZNoise");
   if (attitudeZNoise != nullptr) {
     platform->attitudeZNoiseSource =
       XmlUtils::createNoiseSource(attitudeZNoise);
   } else
-    logging::DEBUG("No default platform attitude Z noise was specified");
+    LOG_DEBUG("No default platform attitude Z noise was specified");
 
   // ########## END Read Platform noise specification ##########
 
@@ -303,7 +404,7 @@ XmlAssetsLoader::createPlatformSettingsFromXml(
          << "Platform settings template specified in line "
          << node->GetLineNum() << "\nnot found: '"
          << "Using hard-coded defaults instead.";
-      logging::WARN(ss.str());
+      LOG_WARN(ss.str());
     }
   }
 
@@ -329,8 +430,8 @@ XmlAssetsLoader::createPlatformSettingsFromXml(
     node, "smoothTurn", template1->smoothTurn, defaultPlatformSettingsMsg);
 
   if (settings->stopAndTurn && settings->smoothTurn) {
-    logging::INFO("Both stopAndTurn and smoothTurn have been set to true. "
-                  "Setting stopAndTurn to false.");
+    LOG_INFO("Both stopAndTurn and smoothTurn have been set to true. "
+             "Setting stopAndTurn to false.");
     settings->stopAndTurn = false;
   }
 
@@ -371,8 +472,8 @@ XmlAssetsLoader::procedurallyCreatePlatformFromXml(std::string const& type,
   if (id == "interpolated")
     return createInterpolatedMovingPlatform();
   else {
-    logging::ERR("Unexpected procedurally creatable platform type: " + type);
-    std::exit(-1);
+    throw HeliosException("Unexpected procedurally creatable platform type: " +
+                          type);
   }
 }
 std::shared_ptr<Platform>
@@ -403,9 +504,9 @@ XmlAssetsLoader::createInterpolatedMovingPlatform()
   double startTime = 0.0;
   bool syncGPSTime = false;
   if (leg == nullptr) {
-    logging::ERR("XmlAssetsLoader::createInterpolatedMovingPlatform failed\n"
-                 "There is no leg in the Survey XML document");
-    std::exit(-1);
+    throw HeliosException(
+      "XmlAssetsLoader::createInterpolatedMovingPlatform failed\n"
+      "There is no leg in the Survey XML document");
   }
   // Iterate over legs, to obtain indices
   while (leg != nullptr) {
@@ -413,14 +514,14 @@ XmlAssetsLoader::createInterpolatedMovingPlatform()
     tinyxml2::XMLElement* ps = leg->FirstChildElement("platformSettings");
     // Validate platform settings
     if (ps == nullptr) {
-      logging::ERR("XmlAssetsLoader::createInterpolatedMovingPlatform failed\n"
-                   "There is no platformSettings in the leg");
-      std::exit(-1);
+      throw HeliosException(
+        "XmlAssetsLoader::createInterpolatedMovingPlatform failed\n"
+        "There is no platformSettings in the leg");
     }
     if (!XmlUtils::hasAttribute(ps, "trajectory")) {
-      logging::ERR("XmlAssetsLoader::createInterpolatedMovingPlatform failed\n"
-                   "The platformSettings element has no trajectory attribute");
-      std::exit(-1);
+      throw HeliosException(
+        "XmlAssetsLoader::createInterpolatedMovingPlatform failed\n"
+        "The platformSettings element has no trajectory attribute");
     }
     // Get the trajectory path
     string const trajectoryPath = ps->Attribute("trajectory");
@@ -442,8 +543,7 @@ XmlAssetsLoader::createInterpolatedMovingPlatform()
              << "failed.\n"
              << "Unexpected interpolation domain: \"" << interpolationDomain
              << "\"";
-          logging::ERR(ss.str());
-          std::exit(-1);
+          throw HeliosException(ss.str());
         }
         interpDom = interpolationDomain;
       } else if (interpDom != interpolationDomain) {
@@ -454,8 +554,7 @@ XmlAssetsLoader::createInterpolatedMovingPlatform()
            << "was first specified.\n"
            << "But then, interpolation domain \"" << interpolationDomain
            << "\" was given.";
-        logging::ERR(ss.str());
-        std::exit(-1);
+        throw HeliosException(ss.str());
       }
       firstInterpDom = false;
     }
@@ -468,11 +567,11 @@ XmlAssetsLoader::createInterpolatedMovingPlatform()
         XmlUtils::hasAttribute(ps, "yIndex") ||
         XmlUtils::hasAttribute(ps, "zIndex")) {
       if (indices.find(trajectoryPath) != indices.end()) {
-        logging::ERR("XmlAssetsLoader::createInterpolatedMovingPlatform failed."
-                     "\nIndices were specified more than once for the same "
-                     "trajectory:\n\"" +
-                     trajectoryPath + "\"");
-        std::exit(-1);
+        throw HeliosException(
+          "XmlAssetsLoader::createInterpolatedMovingPlatform failed."
+          "\nIndices were specified more than once for the same "
+          "trajectory:\n\"" +
+          trajectoryPath + "\"");
       }
       indices.emplace(
         trajectoryPath,
@@ -508,12 +607,23 @@ XmlAssetsLoader::createInterpolatedMovingPlatform()
       ps, "trajectory_seperator", string(","));
     // Handle trajectory itself
     string const trajectoryPath = ps->Attribute("trajectory");
+    fs::path const resolvedTrajectoryPath = locateAssetFile(trajectoryPath);
+    if (!fs::exists(resolvedTrajectoryPath)) {
+      std::string const msg =
+        "XmlAssetsLoader::createInterpolatedMovingPlatform failed\n"
+        "Trajectory file \"" +
+        trajectoryPath +
+        "\" was not found in asset directories or as a direct path";
+      throw HeliosException(msg);
+    }
+
     bool const alreadyLoaded =
       trajectoryFiles.find(trajectoryPath) != trajectoryFiles.end();
     if (!alreadyLoaded) { // Load trajectory data if not already loaded
       if (platform->tdm == nullptr) { // First loaded trajectory
         if (indices.find(trajectoryPath) != indices.end()) { // XML inds
-          fluxionum::DesignMatrix<double> dm(trajectoryPath, sep);
+          fluxionum::DesignMatrix<double> dm(resolvedTrajectoryPath.string(),
+                                             sep);
           dm.swapColumns(indices[trajectoryPath]);
           platform->tdm =
             std::make_shared<fluxionum::TemporalDesignMatrix<double, double>>(
@@ -521,7 +631,7 @@ XmlAssetsLoader::createInterpolatedMovingPlatform()
         } else { // Trajectory file indices
           platform->tdm =
             std::make_shared<fluxionum::TemporalDesignMatrix<double, double>>(
-              trajectoryPath, sep);
+              resolvedTrajectoryPath.string(), sep);
           if (interpDom == "position") { // t, x, y, z from header
             vector<unsigned long long> inds({ 0, 1, 2 });
             vector<string> const& names = platform->tdm->getColumnNames();
@@ -536,11 +646,10 @@ XmlAssetsLoader::createInterpolatedMovingPlatform()
                        names[i] == "yaw")
                 ; // Ignore roll pitch yaw in position mode
               else {
-                logging::ERR("XmlAssetsLoader::createInterpolated"
-                             "MovingPlatform failed\n"
-                             "Unexpected column \"" +
-                             names[i] + "\"");
-                std::exit(-1);
+                throw HeliosException("XmlAssetsLoader::createInterpolated"
+                                      "MovingPlatform failed\n"
+                                      "Unexpected column \"" +
+                                      names[i] + "\"");
               }
             }
             platform->tdm->swapColumns(inds);
@@ -561,11 +670,10 @@ XmlAssetsLoader::createInterpolatedMovingPlatform()
               else if (names[i] == "z")
                 inds[5] = i;
               else {
-                logging::ERR("XmlAssetsLoader::createInterpolated"
-                             "MovingPlatform failed\n"
-                             "Unexpected column \"" +
-                             names[i] + "\"");
-                std::exit(-1);
+                throw HeliosException("XmlAssetsLoader::createInterpolated"
+                                      "MovingPlatform failed\n"
+                                      "Unexpected column \"" +
+                                      names[i] + "\"");
               }
             }
             platform->tdm->swapColumns(inds);
@@ -585,14 +693,14 @@ XmlAssetsLoader::createInterpolatedMovingPlatform()
           std::stringstream ss;
           ss << "Slope filter removed " << filteredPoints << " "
              << "points from \"" + trajectoryPath + "\"";
-          logging::DEBUG(ss.str());
+          LOG_DEBUG(ss.str());
         }
       } else {
         // Not first loaded, so merge with previous data
-        auto resolved_path = locateAssetFile(trajectoryPath).string();
         std::unique_ptr<fluxionum::TemporalDesignMatrix<double, double>> tdm;
         if (indices.find(trajectoryPath) != indices.end()) { // XML inds
-          fluxionum::DesignMatrix<double> dm(resolved_path, sep);
+          fluxionum::DesignMatrix<double> dm(resolvedTrajectoryPath.string(),
+                                             sep);
           dm.swapColumns(indices[trajectoryPath]);
           tdm =
             std::unique_ptr<fluxionum::TemporalDesignMatrix<double, double>>(
@@ -600,8 +708,8 @@ XmlAssetsLoader::createInterpolatedMovingPlatform()
         } else { // Trajectory file indices
           tdm =
             std::unique_ptr<fluxionum::TemporalDesignMatrix<double, double>>(
-              new fluxionum::TemporalDesignMatrix<double, double>(resolved_path,
-                                                                  sep));
+              new fluxionum::TemporalDesignMatrix<double, double>(
+                resolvedTrajectoryPath.string(), sep));
           if (interpDom == "position") { // t, x, y, z from header
             vector<unsigned long long> inds({ 0, 1, 2 });
             vector<string> const& names = tdm->getColumnNames();
@@ -616,11 +724,10 @@ XmlAssetsLoader::createInterpolatedMovingPlatform()
                        names[i] == "yaw")
                 ; // Ignore roll pitch yaw in position mode
               else {
-                logging::ERR("XmlAssetsLoader::createInterpolated"
-                             "MovingPlatform failed\n"
-                             "Unexpected column \"" +
-                             names[i] + "\"");
-                std::exit(-1);
+                throw HeliosException("XmlAssetsLoader::createInterpolated"
+                                      "MovingPlatform failed\n"
+                                      "Unexpected column \"" +
+                                      names[i] + "\"");
               }
             }
             tdm->swapColumns(inds);
@@ -641,11 +748,10 @@ XmlAssetsLoader::createInterpolatedMovingPlatform()
               else if (names[i] == "z")
                 inds[5] = i;
               else {
-                logging::ERR("XmlAssetsLoader::createInterpolated"
-                             "MovingPlatform failed\n"
-                             "Unexpected column \"" +
-                             names[i] + "\"");
-                std::exit(-1);
+                throw HeliosException("XmlAssetsLoader::createInterpolated"
+                                      "MovingPlatform failed\n"
+                                      "Unexpected column \"" +
+                                      names[i] + "\"");
               }
             }
             tdm->swapColumns(inds);
@@ -699,8 +805,7 @@ XmlAssetsLoader::createInterpolatedMovingPlatform()
     std::stringstream ss;
     ss << "XmlAssetsLoader::createInterpolatedMovingPlatform got an "
        << "unexpected rotation specification: \"" << rotspec << "\"";
-    logging::ERR(ss.str());
-    std::exit(3);
+    throw HeliosException(ss.str());
   }
 
   // Configure scanner mount
@@ -757,8 +862,8 @@ XmlAssetsLoader::createScannerFromXml(tinyxml2::XMLElement* scannerNode)
     // Read relative orientation of the scanner mount on the platform:
     emitterAttitude = XmlUtils::createRotationFromXml(emitterNode);
   } catch (std::exception& e) {
-    logging::WARN(std::string("No scanner orientation defined.\n") +
-                  "EXCEPTION: " + e.what());
+    LOG_WARN(std::string("No scanner orientation defined.\n") +
+             "EXCEPTION: " + e.what());
   }
   // ############ END Read emitter position and orientation ############
 
@@ -785,22 +890,29 @@ XmlAssetsLoader::createScannerFromXml(tinyxml2::XMLElement* scannerNode)
   // --- END : Read range error
 
   // ########### BEGIN Read all the rest #############
-  double beamDiv_rad = XmlUtils::getAttributeCast<double>(
-    scannerNode, "beamDivergence_rad", 0.0003);
-  double pulseLength_ns =
-    XmlUtils::getAttributeCast<double>(scannerNode, "pulseLength_ns", 4.0);
+  auto const divergences = readBeamDivergences(scannerNode, 0.0003, 0.0003);
+  double const beamDiv_rad = divergences.first;
+  double const beamRotation_rad = readBeamRotation(scannerNode, 0.0);
+  double pulseLength_s = 1e-9 * XmlUtils::getAttributeCast<double>(
+                                  scannerNode, "pulseLength_ns", 4.0);
   std::string id = XmlUtils::getAttributeCast<std::string>(
     scannerNode, "id", std::string("Default"));
-  double avgPower =
-    XmlUtils::getAttributeCast<double>(scannerNode, "averagePower_w", 4.0);
-  double beamQuality =
-    XmlUtils::getAttributeCast<double>(scannerNode, "beamQualityFactor", 1.0);
+  if (XmlUtils::hasAttribute(scannerNode, "averagePower_w"))
+    throw HeliosException(
+      "averagePower_w was removed; use pulseAmplitude_W for whole-beam peak "
+      "power. To preserve legacy waveforms, multiply the old coefficient by "
+      "4/exp(2); this is not an average-to-peak power conversion.");
+  double pulseAmplitude =
+    XmlUtils::getAttributeCast<double>(scannerNode, "pulseAmplitude_W", 1.0);
   double efficiency =
     XmlUtils::getAttributeCast<double>(scannerNode, "opticalEfficiency", 0.99);
   double receiverDiameter =
     XmlUtils::getAttributeCast<double>(scannerNode, "receiverDiameter_m", 0.15);
-  double visibility = XmlUtils::getAttributeCast<double>(
-    scannerNode, "atmosphericVisibility_km", 23.0);
+  // XML visibility remains expressed in kilometers for compatibility. The
+  // backend stores it in meters.
+  double visibility_m =
+    1000.0 * XmlUtils::getAttributeCast<double>(
+               scannerNode, "atmosphericVisibility_km", 23.0);
   int wavelength =
     XmlUtils::getAttributeCast<int>(scannerNode, "wavelength_nm", 1064);
   // ########### END Read all the rest #############
@@ -822,16 +934,19 @@ XmlAssetsLoader::createScannerFromXml(tinyxml2::XMLElement* scannerNode)
                                emitterPosition,
                                emitterAttitude,
                                pulseFreqs,
-                               pulseLength_ns,
-                               avgPower,
-                               beamQuality,
+                               pulseLength_s,
+                               pulseAmplitude,
                                efficiency,
                                receiverDiameter,
-                               visibility,
+                               visibility_m,
                                wavelength * 1e-9,
                                rangeErrExpr);
+    baseScanDev.setBeamDivergences(divergences.first, divergences.second);
+    baseScanDev.setBeamRotation(beamRotation_rad);
     baseScanDev.setReceivedEnergyMin(XmlUtils::getAttributeCast<double>(
       scannerNode, "receivedEnergyMin_W", 0.0001));
+    if (auto shape = scannerNode->Attribute("pulseShape"))
+      baseScanDev.setPulseShape(shape);
     std::vector<ScanningDevice> scanDevs(nChannels, baseScanDev);
     scanner =
       std::make_shared<MultiScanner>(std::move(scanDevs), id, pulseFreqs);
@@ -850,15 +965,24 @@ XmlAssetsLoader::createScannerFromXml(tinyxml2::XMLElement* scannerNode)
                                               emitterPosition,
                                               emitterAttitude,
                                               pulseFreqs,
-                                              pulseLength_ns,
+                                              pulseLength_s,
                                               id,
-                                              avgPower,
-                                              beamQuality,
+                                              pulseAmplitude,
                                               efficiency,
                                               receiverDiameter,
-                                              visibility,
+                                              visibility_m,
                                               wavelength,
+                                              false,
+                                              false,
+                                              false,
+                                              false,
+                                              false,
                                               rangeErrExpr);
+    applyBeamGeometry(scanner->getScanningDevice(0),
+                      scannerNode,
+                      divergences,
+                      readBeamOriginShift(scannerNode));
+    scanner->setBeamRotation(beamRotation_rad);
     // Parse max number of returns per pulse
     scanner->setMaxNOR(
       XmlUtils::getAttributeCast<int>(scannerNode, "maxNOR", 0));
@@ -870,7 +994,9 @@ XmlAssetsLoader::createScannerFromXml(tinyxml2::XMLElement* scannerNode)
     scanner->setScannerHead(createScannerHeadFromXml(scannerNode));
     // Parse full waveform settings
     std::shared_ptr<FWFSettings> settings = std::make_shared<FWFSettings>();
-    settings->pulseLength_ns = pulseLength_ns;
+    if (auto shape = scannerNode->Attribute("pulseShape"))
+      scanner->getScanningDevice(0).setPulseShape(shape);
+    settings->pulseLength_s = pulseLength_s;
     scanner->applySettingsFWF(*createFWFSettingsFromXml(
       scannerNode->FirstChildElement("FWFSettings"), settings));
     // Parse minimum received energy threshold
@@ -1004,8 +1130,7 @@ XmlAssetsLoader::createBeamDeflectorFromXml(tinyxml2::XMLElement* scannerNode)
   if (beamDeflector == nullptr) {
     std::stringstream ss;
     ss << "ERROR: Unknown beam deflector type: '" << str_opticsType << "'";
-    logging::ERR(ss.str());
-    exit(1);
+    throw HeliosException(ss.str());
   }
 
   return beamDeflector;
@@ -1041,7 +1166,7 @@ XmlAssetsLoader::createScannerHeadFromXml(tinyxml2::XMLElement* scannerNode)
        << "<headRotateAxis> of <scanner> element at line "
        << scannerNode->GetLineNum()
        << ". Using default.\nEXCEPTION: " << e.what();
-    logging::WARN(ss.str());
+    LOG_WARN(ss.str());
   }
   double headRotatePerSecMax_rad =
     MathConverter::degreesToRadians(XmlUtils::getAttributeCast<double>(
@@ -1114,7 +1239,7 @@ XmlAssetsLoader::createScannerSettingsFromXml(
          << "WARNING: Scanner settings template specified in line "
          << node->GetLineNum() << " not found: '"
          << "Using hard-coded defaults instead.";
-      logging::WARN(ss.str());
+      LOG_WARN(ss.str());
     }
   }
 
@@ -1144,21 +1269,20 @@ XmlAssetsLoader::createScannerSettingsFromXml(
     // rotation speed is positive:
     if (hrStop_rad < settings->headRotateStart_rad &&
         settings->headRotatePerSec_rad > 0) {
-      logging::ERR(std::string("XML Assets Loader: Error: ") +
-                   "Head Rotation Stop angle must be larger than start angle " +
-                   "if rotation speed is positive!");
-      exit(-1);
+      throw HeliosException(
+        std::string("XML Assets Loader: Error: ") +
+        "Head Rotation Stop angle must be larger than start " +
+        "angle if rotation speed is positive!");
     }
 
     // Make sure that rotation stop angle is larger than rotation start angle if
     // rotation speed is negative:
     if (hrStop_rad > settings->headRotateStart_rad &&
         settings->headRotatePerSec_rad < 0) {
-      logging::ERR(
+      throw HeliosException(
         std::string("XML Assets Loader: Error: ") +
-        "Head Rotation Stop angle must be smaller than start angle if " +
-        "rotation speed is negative!");
-      exit(-1);
+        "Head Rotation Stop angle must be smaller than start " +
+        "angle if rotation speed is negative!");
     }
 
     settings->headRotateStop_rad = hrStop_rad;
@@ -1186,11 +1310,6 @@ XmlAssetsLoader::createScannerSettingsFromXml(
     settings->verticalAngleMax_rad = template1->verticalAngleMax_rad;
   settings->scanFreq_Hz = XmlUtils::getAttributeCast<double>(
     node, "scanFreq_hz", template1->scanFreq_Hz, defaultScannerSettingsMsg);
-  settings->beamDivAngle =
-    XmlUtils::getAttributeCast<double>(node,
-                                       "beamDivergence_rad",
-                                       template1->beamDivAngle,
-                                       defaultScannerSettingsMsg);
   settings->trajectoryTimeInterval =
     XmlUtils::getAttributeCast<double>(node,
                                        "trajectoryTimeInterval_s",
@@ -1210,7 +1329,7 @@ XmlAssetsLoader::createScannerSettingsFromXml(
       try {
         settings->maxDuration_s = std::stod(maxDurationNode->GetText());
       } catch (std::exception const& e) {
-        logging::WARN(
+        LOG_WARN(
           std::string(
             "XML Assets Loader: Failed to parse <maxDuration_s> at line ") +
           std::to_string(maxDurationNode->GetLineNum()) + ": " + e.what());
@@ -1265,19 +1384,52 @@ XmlAssetsLoader::createFWFSettingsFromXml(tinyxml2::XMLElement* node,
   }
   // Given FWFSettings
   if (node != nullptr) {
-    settings->binSize_ns = XmlUtils::getAttributeCast<double>(
-      node, "binSize_ns", settings->binSize_ns);
-    settings->winSize_ns = settings->pulseLength_ns / 4.0; // By default
+    auto readTime = [&](char const* name,
+                        char const* legacy,
+                        char const* removed,
+                        double fallback) {
+      if (node->Attribute(removed))
+        throw std::invalid_argument(std::string(removed) +
+                                    " was removed; use " + name);
+      if (node->Attribute(name) && node->Attribute(legacy))
+        throw std::invalid_argument(std::string("Specify only one of ") + name +
+                                    " and " + legacy);
+      if (node->Attribute(legacy)) {
+        LOG_WARN(std::string(legacy) + " is deprecated; use " + name);
+        return XmlUtils::getAttributeCast<double>(node, legacy, 0.0) * 1e-9;
+      }
+      if (node->Attribute(name))
+        return XmlUtils::getAttributeCast<double>(node, name, 0.0) * 1e-9;
+      return fallback;
+    };
+    settings->sampleSpacing_s = readTime("sampleSpacing_ns",
+                                         "binSize_ns",
+                                         "sampleSpacing_m",
+                                         settings->sampleSpacing_s);
+    settings->peakWindow_s = readTime(
+      "peakWindow_ns", "winSize_ns", "peakWindow_m", settings->peakWindow_s);
+    settings->maxRecordingSpan_s = readTime("maxRecordingSpan_ns",
+                                            "maxFullwaveRange_ns",
+                                            "maxRecordingSpan_m",
+                                            settings->maxRecordingSpan_s);
+    if (node->Attribute("pulseShape"))
+      throw HeliosException(
+        "Set pulseShape on scanner or channel instead of FWFSettings");
+    settings->evaluationTailTolerance = XmlUtils::getAttributeCast<double>(
+      node, "evaluationTailTolerance", settings->evaluationTailTolerance);
+    settings->recordingTailTolerance = XmlUtils::getAttributeCast<double>(
+      node, "recordingTailTolerance", settings->recordingTailTolerance);
+    if (auto const* method = node->Attribute("beamSamplingMethod"))
+      settings->beamSamplingMethod = parseBeamSamplingMethod(method);
     settings->beamSampleQuality = XmlUtils::getAttributeCast<int>(
       node, "beamSampleQuality", settings->beamSampleQuality);
-    settings->winSize_ns = XmlUtils::getAttributeCast<double>(
-      node, "winSize_ns", settings->winSize_ns);
-    settings->maxFullwaveRange_ns = XmlUtils::getAttributeCast<double>(
-      node, "maxFullwaveRange_ns", settings->maxFullwaveRange_ns);
+    settings->beamSamplingFactor = XmlUtils::getAttributeCast<double>(
+      node, "beamSamplingFactor", settings->beamSamplingFactor);
     settings->apertureDiameter = XmlUtils::getAttributeCast<double>(
       node, "apertureDiameter_m", settings->apertureDiameter);
   }
 
+  settings->validate();
   return settings;
 }
 
@@ -1314,6 +1466,7 @@ XmlAssetsLoader::fillScanningDevicesFromChannels(
   std::shared_ptr<ScannerHead> scanHead,
   std::shared_ptr<FWFSettings> fwfSettings)
 {
+  auto const parentShift = readBeamOriginShift(scannerNode);
   tinyxml2::XMLElement* chan = channels->FirstChildElement("channel");
   tinyxml2::XMLElement* elem;
   size_t idx = 0; // Device/channel index
@@ -1339,7 +1492,7 @@ XmlAssetsLoader::fillScanningDevicesFromChannels(
         ss << "Failed to find beamOrigin (x, y, z) in channel " << idx
            << ".\nEXCEPTION:\n"
            << hex.what();
-        logging::WARN(ss.str());
+        LOG_WARN(ss.str());
       }
       // Check beam attitude
       try {
@@ -1350,9 +1503,16 @@ XmlAssetsLoader::fillScanningDevicesFromChannels(
         ss << "Failed to find beamAttitude (q0, q1, q2, q3) in "
            << "channel " << idx << ".\nEXCEPTION:\n"
            << hex.what();
-        logging::WARN(ss.str());
+        LOG_WARN(ss.str());
       }
     }
+    scanner->setPulseLength(
+      1e-9 * XmlUtils::getAttributeCast<double>(
+               chan, "pulseLength_ns", scanner->getPulseLength(idx) * 1e9),
+      idx);
+    auto& device = scanner->getScanningDevice(idx);
+    if (auto shape = chan->Attribute("pulseShape"))
+      device.setPulseShape(shape);
     // Check full waveform settings update
     elem = chan->FirstChildElement("FWFSettings");
     if (elem != nullptr) {
@@ -1396,8 +1556,8 @@ XmlAssetsLoader::fillScanningDevicesFromChannels(
       _deflec->cfg_device_scanFreqMax_Hz = XmlUtils::getAttributeCast<double>(
         chan, "scanFreqMax_Hz", _deflec->cfg_device_scanFreqMax_Hz);
       if (XmlUtils::hasAttribute(chan, "scanAngleMax_deg")) {
-        _deflec->cfg_device_scanAngleMax_rad =
-          XmlUtils::getAttributeCast<double>(chan, "scanAngleMax_deg", 0.0);
+        _deflec->cfg_device_scanAngleMax_rad = MathConverter::degreesToRadians(
+          XmlUtils::getAttributeCast<double>(chan, "scanAngleMax_deg", 0.0));
       }
       // Oscillating mirror beam deflector updates
       if (optics == "oscillating") {
@@ -1418,12 +1578,12 @@ XmlAssetsLoader::fillScanningDevicesFromChannels(
       if (optics == "rotating") {
         std::shared_ptr<PolygonMirrorBeamDeflector> pmbd =
           std::static_pointer_cast<PolygonMirrorBeamDeflector>(_deflec);
-        pmbd->cfg_device_scanAngleMax_rad =
+        pmbd->setScanAngleEffectiveMax_rad(
           MathConverter::degreesToRadians(XmlUtils::getAttributeCast<double>(
             chan,
             "scanAngleEffectiveMax_deg",
             MathConverter::radiansToDegrees(
-              pmbd->cfg_device_scanAngleMax_rad)));
+              pmbd->getScanAngleEffectiveMax_rad()))));
       }
       // Risley beam deflector updates
       if (optics == "risley") {
@@ -1441,7 +1601,7 @@ XmlAssetsLoader::fillScanningDevicesFromChannels(
             ss << "Failed to parse <incidentBeam> in channel " << idx
                << ".\nEXCEPTION:\n"
                << hex.what();
-            logging::WARN(ss.str());
+            LOG_WARN(ss.str());
           }
         }
 
@@ -1541,11 +1701,24 @@ XmlAssetsLoader::fillScanningDevicesFromChannels(
       _scanHead->cfg_device_rotateAxis = shra;
     }
     scanner->setScannerHead(_scanHead, idx);
+    if (XmlUtils::hasAttribute(chan, "averagePower_w"))
+      throw HeliosException(
+        "averagePower_w was removed; use pulseAmplitude_W for whole-beam peak "
+        "power. To preserve legacy waveforms, multiply the old coefficient by "
+        "4/exp(2); this is not an average-to-peak power conversion.");
+    scanner->setPulseAmplitude(
+      XmlUtils::getAttributeCast<double>(
+        chan, "pulseAmplitude_W", scanner->getPulseAmplitude(idx)),
+      idx);
     // Check general attributes
-    scanner->setBeamDivergence(XmlUtils::getAttributeCast<double>(
-      chan, "beamDivergence_rad", scanner->getBeamDivergence(idx)));
-    scanner->setPulseLength_ns(XmlUtils::getAttributeCast<double>(
-      chan, "pulseLength_ns", scanner->getPulseLength_ns(idx)));
+    auto const divergences = readBeamDivergences(
+      chan, scanner->getBeamDivergenceX(idx), scanner->getBeamDivergenceY(idx));
+    applyBeamGeometry(scanner->getScanningDevice(idx),
+                      chan,
+                      divergences,
+                      readBeamOriginShift(chan, parentShift));
+    scanner->setBeamRotation(
+      readBeamRotation(chan, scanner->getBeamRotation(idx)), idx);
     if (XmlUtils::hasAttribute(chan, "wavelength_nm")) {
       scanner->setWavelength(
         (XmlUtils::getAttributeCast<int>(chan, "wavelength_nm", 1064)) * 1e-9,
@@ -1570,13 +1743,17 @@ XmlAssetsLoader::getAssetById(std::string type,
                               std::string id,
                               void* extraOutput)
 {
-  std::string errorMsg = "# DEF ERR MSG #";
+  if (type.empty() || id.empty()) {
+    throw HeliosException("Invalid asset type or id for " + type + ":" + id);
+  }
+
   XmlUtils::assertDocumentForAssetLoading(doc,
                                           xmlDocFilename,
                                           xmlDocFilePath,
                                           type,
                                           id,
                                           "XmlAssetsLoader::getAssetById");
+
   try {
     tinyxml2::XMLElement* assetNodes =
       doc.FirstChild()->NextSiblingElement()->FirstChildElement(type.c_str());
@@ -1590,29 +1767,25 @@ XmlAssetsLoader::getAssetById(std::string type,
       if (str.compare(id) == 0) {
         return createAssetFromXml(type, assetNodes, extraOutput);
       }
-
       assetNodes = assetNodes->NextSiblingElement(type.c_str());
     }
 
     std::stringstream ss;
-    ss << "ERROR: " << type
-       << " asset definition not found: " << this->xmlDocFilePath
+    ss << type << " asset definition not found: " << this->xmlDocFilePath
        << FileUtils::pathSeparator << this->xmlDocFilename << "#" << id
        << "\nExecution aborted!";
-    errorMsg = ss.str();
-    logging::ERR(errorMsg);
-
-  } catch (std::exception& e) {
+    throw HeliosException(ss.str());
+  } catch (const HeliosException&) {
+    throw;
+  } catch (const std::exception& e) {
     std::stringstream ss;
-    ss << "ERROR: Failed to read " << type
+    ss << "Failed to read " << type
        << " asset definition: " << this->xmlDocFilePath
        << FileUtils::pathSeparator << this->xmlDocFilename << "#" << id
        << "\nEXCEPTION: " << e.what() << "\nExecution aborted!";
-    errorMsg = ss.str();
-    logging::ERR(errorMsg);
-  }
 
-  throw HeliosException(errorMsg);
+    throw HeliosException(ss.str());
+  }
 }
 
 std::shared_ptr<Asset>
@@ -1623,21 +1796,21 @@ XmlAssetsLoader::getAssetByLocation(std::string type,
   std::vector<std::string> vec;
   boost::split(vec, location, boost::is_any_of("#"));
   XmlAssetsLoader* loader = this;
+  std::unique_ptr<XmlAssetsLoader> externalLoader;
   std::string id = vec[0].erase(vec[0].find_last_not_of("#") + 1);
-  bool freeLoader = false;
 
   // External document location provided:
   if (vec.size() == 2) {
-    loader = new XmlAssetsLoader(id, assetsDir);
-    loader->sceneLoader = sceneLoader;
+    externalLoader = std::make_unique<XmlAssetsLoader>(id, assetsDir);
+
+    externalLoader->sceneLoader = sceneLoader;
+
+    loader = externalLoader.get();
+
     id = vec[1].erase(vec[1].find_last_not_of('#') + 1);
-    freeLoader = true;
   }
 
-  std::shared_ptr<Asset> asset = loader->getAssetById(type, id, extraOutput);
-  if (freeLoader)
-    delete loader;
-  return asset;
+  return loader->getAssetById(type, id, extraOutput);
 }
 
 // ***  UTIL METHODS  *** //
@@ -1664,7 +1837,6 @@ XmlAssetsLoader::makeDefaultTemplates()
   defaultScannerTemplate->verticalAngleMin_rad = NAN;
   defaultScannerTemplate->verticalAngleMax_rad = NAN;
   defaultScannerTemplate->scanFreq_Hz = 0;
-  defaultScannerTemplate->maxDuration_s = -1.0;
   defaultScannerTemplate->opticsWarmupPhase_s = 0.0;
 
   // Make default platform settings template
@@ -1684,7 +1856,7 @@ void
 XmlAssetsLoader::trackNonDefaultScannerSettings(
   std::shared_ptr<ScannerSettings> base,
   std::shared_ptr<ScannerSettings> ref,
-  std::string const defaultTemplateId,
+  std::string defaultTemplateId,
   std::unordered_set<std::string>& fields)
 {
   if (ref->id != defaultTemplateId)
@@ -1707,12 +1879,8 @@ XmlAssetsLoader::trackNonDefaultScannerSettings(
     fields.insert("verticalAngleMax_rad");
   if (base->scanFreq_Hz != ref->scanFreq_Hz)
     fields.insert("scanFreq_Hz");
-  if (base->beamDivAngle != ref->beamDivAngle)
-    fields.insert("beamDivAngle");
   if (base->trajectoryTimeInterval != ref->trajectoryTimeInterval)
     fields.insert("trajectoryTimeInterval");
-  if (base->maxDuration_s != ref->maxDuration_s)
-    fields.insert("maxDuration_s");
   if (base->opticsWarmupPhase_s != ref->opticsWarmupPhase_s)
     fields.insert("opticsWarmupPhase_s");
   if (base->verticalResolution_rad != ref->verticalResolution_rad)
@@ -1725,7 +1893,7 @@ void
 XmlAssetsLoader::trackNonDefaultPlatformSettings(
   std::shared_ptr<PlatformSettings> base,
   std::shared_ptr<PlatformSettings> ref,
-  std::string const defaultTemplateId,
+  std::string defaultTemplateId,
   std::unordered_set<std::string>& fields)
 {
   if (ref->id != defaultTemplateId)

@@ -9,7 +9,7 @@
 #include <XmlUtils.h>
 #include <scene/dynamic/DynScene.h>
 
-#include <logging.hpp>
+#include <logger_core.hpp>
 
 #include <boost/lexical_cast.hpp>
 #include <memory>
@@ -18,8 +18,7 @@
 // ************************ //
 std::shared_ptr<Scene>
 XmlSceneLoader::createSceneFromXml(tinyxml2::XMLElement* sceneNode,
-                                   std::string path,
-                                   SerialSceneWrapper::SceneType* sceneType)
+                                   std::string path)
 {
   std::shared_ptr<StaticScene> scene = std::make_shared<StaticScene>();
   bool dynScene = false;
@@ -34,11 +33,10 @@ XmlSceneLoader::createSceneFromXml(tinyxml2::XMLElement* sceneNode,
   tw.start();
   while (scenePartNode != nullptr) {
     partIndex++;
-    bool holistic = false;
     bool dynObject = false;
 
     // Load filter nodes, if any
-    std::shared_ptr<ScenePart> scenePart = loadFilters(scenePartNode, holistic);
+    std::shared_ptr<ScenePart> scenePart = loadFilters(scenePartNode);
 
     // Read and set scene part ID
     bool splitPart = loadScenePartId(scenePartNode, partIndex, scenePart);
@@ -68,8 +66,7 @@ XmlSceneLoader::createSceneFromXml(tinyxml2::XMLElement* sceneNode,
     sceneSpec.apply(scenePart);
 
     // Digest scene part
-    digestScenePart(
-      scenePart, scene, holistic, splitPart, dynObject, partIndex);
+    digestScenePart(scenePart, scene, splitPart, dynObject, partIndex);
 
     // Read next scene part from XML
     scenePartNode = scenePartNode->NextSiblingElement("part");
@@ -80,23 +77,22 @@ XmlSceneLoader::createSceneFromXml(tinyxml2::XMLElement* sceneNode,
   std::stringstream ss;
   ss << std::to_string(scenePartCounter) << " sceneparts loaded in "
      << tw.getElapsedDecimalSeconds() << "s\n";
-  logging::TIME(ss.str());
+  LOG_TIME(ss.str());
 
   // Set KDGrove factory and finish scene loading
   scene->setKDGroveFactory(nullptr); // Prevent building before serializing
   bool success = scene->finalizeLoading();
   if (!success) {
-    logging::ERR("Finalizing the scene failed.");
-    exit(-1);
+    throw HeliosException("Finalizing the scene failed.");
   }
-  scene->setKDGroveFactory(makeKDGroveFactory()); // Better after building
-
-  // Store scene type if requested
-  if (sceneType != nullptr) {
-    if (dynScene)
-      *sceneType = SerialSceneWrapper::SceneType::DYNAMIC_SCENE;
-    else
-      *sceneType = SerialSceneWrapper::SceneType::STATIC_SCENE;
+  // Dynamic scenes rebuild their KD-trees repeatedly during playback. Use the
+  // cheap sequential factory for the whole scene until dynamic scenes expose
+  // their own configurable KD-tree policy.
+  if (dynScene) {
+    scene->setKDGroveFactory(
+      std::make_shared<KDGroveFactory>(KDTreeFactoryMaker::makeSimple()));
+  } else {
+    scene->setKDGroveFactory(makeKDGroveFactory()); // Better after building
   }
 
   // Handle dynamic scene attributes
@@ -110,44 +106,55 @@ XmlSceneLoader::createSceneFromXml(tinyxml2::XMLElement* sceneNode,
 }
 
 std::shared_ptr<ScenePart>
-XmlSceneLoader::loadFilters(tinyxml2::XMLElement* scenePartNode, bool& holistic)
+XmlSceneLoader::loadFilters(tinyxml2::XMLElement* scenePartNode)
 {
   ScenePart* scenePart = nullptr;
   tinyxml2::XMLElement* filterNodes =
     scenePartNode->FirstChildElement("filter");
   while (filterNodes != nullptr) {
     // Load the filter
-    std::string filterType = filterNodes->Attribute("type");
-    AbstractGeometryFilter* filter =
-      loadFilter(filterNodes, holistic, scenePart);
+    const char* filterTypeAttr = filterNodes->Attribute("type");
+    if (filterTypeAttr == nullptr || *filterTypeAttr == '\0') {
+      throw HeliosException(
+        "Scene filter is missing required 'type' attribute.");
+    }
+
+    std::string filterType(filterTypeAttr);
+    AbstractGeometryFilter* filter = loadFilter(filterNodes, scenePart);
     // Apply the filter
     if (filter != nullptr) {
-      // Set params:
       filter->setAssetsDir(assetsDir);
       filter->params = XmlUtils::createParamsFromXml(filterNodes);
-      logging::DEBUG("Applying filter: " + filterType);
+      LOG_DEBUG("Applying filter: " + filterType);
       scenePart = filter->run();
-      // Load the sawps now so their baseline is defined from the raw
-      // geometry with no transformation filters (e.g., scales or rotations)
+      if (scenePart == nullptr) {
+        delete filter;
+        throw HeliosException("Scene filter '" + filterType +
+                              "' failed to produce a scene part.");
+      }
+
       if (XmlUtils::isGeometryLoadingFilter(filter) &&
           scenePartNode->FirstChildElement("swap") != nullptr) {
         if (scenePart->sorh != nullptr) {
-          std::stringstream ss;
-          ss << "XmlSceneLoader::loadFilters found a geometry "
-                "loading filter when a SwapOnRepeatHandler has "
-                "already been built.";
-          logging::ERR(ss.str());
-          throw HeliosException(ss.str());
+          delete filter;
+          throw HeliosException("Geometry loading filter encountered after "
+                                "SwapOnRepeatHandler was already built.");
         }
+
         scenePart->sorh = loadScenePartSwaps(scenePartNode, scenePart);
       }
-      // Delete the filter (not used anymore)
+
       if (scenePart == filter->primsOut)
         filter->primsOut = nullptr;
+
       delete filter;
     }
 
     filterNodes = filterNodes->NextSiblingElement("filter");
+  }
+
+  if (scenePart == nullptr) {
+    throw HeliosException("Scene part contains no usable geometry filter.");
   }
   // ############## END Loop over filter nodes ##################
   return std::shared_ptr<ScenePart>(scenePart);
@@ -155,10 +162,14 @@ XmlSceneLoader::loadFilters(tinyxml2::XMLElement* scenePartNode, bool& holistic)
 
 AbstractGeometryFilter*
 XmlSceneLoader::loadFilter(tinyxml2::XMLElement* filterNode,
-                           bool& holistic,
                            ScenePart* scenePart)
 {
-  std::string filterType = filterNode->Attribute("type");
+  const char* filterTypeAttr = filterNode->Attribute("type");
+  if (filterTypeAttr == nullptr || *filterTypeAttr == '\0') {
+    throw HeliosException("Scene filter is missing required 'type' attribute.");
+  }
+
+  std::string filterType(filterTypeAttr);
 
   std::transform(
     filterType.begin(), filterType.end(), filterType.begin(), ::tolower);
@@ -194,7 +205,6 @@ XmlSceneLoader::loadFilter(tinyxml2::XMLElement* filterNode,
   // Read xyz ASCII point cloud file:
   else if (filterType == "xyzloader") {
     filter = new XYZPointCloudFileLoader();
-    holistic = true;
   }
 
   // Read detailed voxels file
@@ -202,6 +212,9 @@ XmlSceneLoader::loadFilter(tinyxml2::XMLElement* filterNode,
     filter = new DetailedVoxelLoader();
   }
   // ################### END Set up filter ##################
+  else {
+    throw HeliosException("Unknown scene filter type: " + filterType);
+  }
 
   filter->setAssetsDir(assetsDir);
 
@@ -221,7 +234,6 @@ XmlSceneLoader::loadScenePartSwaps(tinyxml2::XMLElement* scenePartNode,
   std::shared_ptr<SwapOnRepeatHandler> sorh =
     std::make_shared<SwapOnRepeatHandler>();
   while (swapNodes != nullptr) {
-    bool holistic = false;
     int const swapStep =
       XmlUtils::getAttributeCast<int>(swapNodes, "swapStep", 1);
     bool const keepCRS =
@@ -237,8 +249,7 @@ XmlSceneLoader::loadScenePartSwaps(tinyxml2::XMLElement* scenePartNode,
     } else {
       // Add non-null filters to the handler
       while (filterNodes != nullptr) {
-        AbstractGeometryFilter* filter =
-          loadFilter(filterNodes, holistic, scenePart);
+        AbstractGeometryFilter* filter = loadFilter(filterNodes, scenePart);
         filter->params = XmlUtils::createParamsFromXml(filterNodes);
         swapFilters.push_back(filter);
         // Find next XML filter element
@@ -275,7 +286,7 @@ XmlSceneLoader::loadScenePartId(tinyxml2::XMLElement* scenePartNode,
            << "Caution! "
            << "This is not compatible with LAS format specification"
            << std::endl;
-      logging::INFO(exss.str());
+      LOG_WARN(exss.str());
     }
   }
 
@@ -305,17 +316,21 @@ XmlSceneLoader::validateScenePart(std::shared_ptr<ScenePart> scenePart,
     while (filter != nullptr && !foundPath) {
       tinyxml2::XMLElement* param = filter->FirstChildElement("param");
       while (param != nullptr && !foundPath) {
-        if (!XmlUtils::hasAttribute(param, "key"))
-          continue;
-        std::string key = param->Attribute("key");
-        bool const isFilePath = key == "filepath";
-        bool const isEFilePath = key == "efilepath";
-        if (isFilePath || isEFilePath) {
-          path = param->Attribute("value");
-          if (isEFilePath)
-            pathType = "extended path expression";
-          foundPath = true;
-          break;
+        if (XmlUtils::hasAttribute(param, "key")) {
+          std::string key = param->Attribute("key");
+          bool const isFilePath = key == "filepath";
+          bool const isEFilePath = key == "efilepath";
+          if (isFilePath || isEFilePath) {
+            const char* value = param->Attribute("value");
+            if (value != nullptr) {
+              path = value;
+            }
+
+            if (isEFilePath)
+              pathType = "extended path expression";
+            foundPath = true;
+            break;
+          }
         }
         param = param->NextSiblingElement("param");
       }
@@ -330,7 +345,8 @@ XmlSceneLoader::validateScenePart(std::shared_ptr<ScenePart> scenePart,
        << "It leads to the loading of an invalid scene part, which is "
           "automatically ignored when composing the scene."
        << std::endl;
-    logging::ERR(ss.str());
+    LOG_WARN(ss.str());
+
     return false;
   }
   return true;
@@ -339,13 +355,12 @@ XmlSceneLoader::validateScenePart(std::shared_ptr<ScenePart> scenePart,
 void
 XmlSceneLoader::digestScenePart(std::shared_ptr<ScenePart>& scenePart,
                                 std::shared_ptr<StaticScene>& scene,
-                                bool holistic,
                                 bool splitPart,
                                 bool dynObject,
                                 int& partIndex)
 {
   // For all primitives, set reference to their scene part and transform:
-  ScenePart::computeTransformations(scenePart, holistic);
+  ScenePart::computeTransformations(scenePart);
 
   // Append as static object if it is not dynamic
   // If it is dynamic, it must have been appended before
@@ -381,27 +396,27 @@ XmlSceneLoader::makeKDTreeFactory()
     kdtGeomJobs = kdtNumJobs;
 
   if (kdtFactoryType == 1) { // Simple
-    logging::DEBUG("XmlSceneLoader is using a SimpleKDTreeFactory");
+    LOG_DEBUG("XmlSceneLoader is using a SimpleKDTreeFactory");
     if (kdtNumJobs > 1) {
       return KDTreeFactoryMaker::makeSimpleMultiThread(kdtNumJobs, kdtGeomJobs);
     }
     return KDTreeFactoryMaker::makeSimple();
   } else if (kdtFactoryType == 2) { // SAH
-    logging::DEBUG("XmlSceneLoader is using a SAHKDTreeFactory");
+    LOG_DEBUG("XmlSceneLoader is using a SAHKDTreeFactory");
     if (kdtNumJobs > 1) {
       return KDTreeFactoryMaker::makeSAHMultiThread(
         kdtSAHLossNodes, kdtNumJobs, kdtGeomJobs);
     }
     return KDTreeFactoryMaker::makeSAH(kdtSAHLossNodes);
   } else if (kdtFactoryType == 3) { // Axis SAH
-    logging::DEBUG("XmlSceneLoader is using a AxisSAHKDTreeFactory");
+    LOG_DEBUG("XmlSceneLoader is using a AxisSAHKDTreeFactory");
     if (kdtNumJobs > 1) {
       return KDTreeFactoryMaker::makeAxisSAHMultiThread(
         kdtSAHLossNodes, kdtNumJobs, kdtGeomJobs);
     }
     return KDTreeFactoryMaker::makeAxisSAH(kdtSAHLossNodes);
   } else if (kdtFactoryType == 4) { // Fast SAH
-    logging::DEBUG("XmlSceneLoader is using a FastSAHKDTreeFactory");
+    LOG_DEBUG("XmlSceneLoader is using a FastSAHKDTreeFactory");
     if (kdtNumJobs > 1) {
       return KDTreeFactoryMaker::makeFastSAHMultiThread(
         kdtSAHLossNodes, kdtNumJobs, kdtGeomJobs);

@@ -49,6 +49,7 @@ protected:
    * @see filems::MeasurementWriter::setScanner
    */
   glm::dvec3 shift;
+  LasIntensitySettings lasIntensity;
 
   /**
    * @brief Map of writers. This map allows to reuse writers for legs grouped
@@ -64,6 +65,10 @@ public:
    * @brief Default constructor for base measurement writer
    */
   BaseMeasurementWriter() = default;
+  void setLasIntensity(LasIntensitySettings settings)
+  {
+    lasIntensity = settings;
+  }
   virtual ~BaseMeasurementWriter() = default;
 
   // ***   M E T H O D S   *** //
@@ -102,8 +107,7 @@ public:
     bool const zipOutput,
     double const lasScale,
     glm::dvec3 shift,
-    double const minIntensity,
-    double const deltaIntensity) const = 0;
+    LasIntensitySettings intensity) const = 0;
 
   // ***  HELIOS WRITER METHODS  *** //
   // ******************************* //
@@ -137,10 +141,13 @@ public:
   inline void setScanner(std::shared_ptr<Scanner> scanner)
   {
     this->scanner = scanner;
-    if (scanner != nullptr) {
-      this->shift = this->scanner->platform->scene->getShift();
-    }
   }
+  /**
+   * @brief Set the shift applied by the base measurement writer
+   * @param shift New scene shift
+   * @see filems::BaseMeasurementWriter::shift
+   */
+  inline void setSceneShift(glm::dvec3 const& shift) { this->shift = shift; }
   /**
    * @brief Obtain the shift applied by the base measurement writer
    * @see filems::BaseMeasurementWriter::shift

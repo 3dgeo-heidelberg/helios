@@ -5,6 +5,7 @@
 // ************************************ //
 BuddingScanningPulseProcess::BuddingScanningPulseProcess(
   std::shared_ptr<Scanner> scanner,
+  Scene& scene,
   PulseTaskDropper& dropper,
   PulseThreadPool& pool,
   RandomnessGenerator<double>& randGen1,
@@ -15,7 +16,7 @@ BuddingScanningPulseProcess::BuddingScanningPulseProcess(
   std::shared_ptr<HDA_PulseRecorder> pulseRecorder
 #endif
   )
-  : ScanningPulseProcess(scanner)
+  : ScanningPulseProcess(scanner, scene)
   , dropper(dropper)
   , pool(pool)
   , randGen1(randGen1)
@@ -51,6 +52,12 @@ BuddingScanningPulseProcess::BuddingScanningPulseProcess(
 // *************************** //
 void
 BuddingScanningPulseProcess::onLegComplete()
+{
+  flushPending();
+}
+
+void
+BuddingScanningPulseProcess::flushPending()
 {
   // If there is a pending chunk of tasks, sequentially compute it
   dropper.drop(apMatrix,

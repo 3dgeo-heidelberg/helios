@@ -1,7 +1,5 @@
 #pragma once
 
-#include <boost/serialization/void_cast.hpp>
-
 #include <BlockAllocator.h>
 #include <LightKDTreeNode.h>
 
@@ -15,22 +13,7 @@
 class LightKDTreeNodeBlockAllocator : public BlockAllocator<LightKDTreeNode>
 {
 private:
-  // ***  SERIALIZATION  *** //
   // *********************** //
-  friend class boost::serialization::access;
-  /**
-   * @brief Serialize a LightKDTreeNodeBlockAllocator to a stream of bytes
-   * @tparam Archive Type of rendering
-   * @param ar Specific rendering for the stream of bytes
-   * @param version Version number for the LightKDTreeNodeBlockAllocator
-   */
-  template<class Archive>
-  void serialize(Archive& ar, const unsigned int version)
-  {
-    boost::serialization::void_cast_register<LightKDTreeNodeBlockAllocator,
-                                             BlockAllocator>();
-    ar& boost::serialization::base_object<BlockAllocator>(*this);
-  }
 
 public:
   /**

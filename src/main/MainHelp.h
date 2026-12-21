@@ -20,13 +20,8 @@ printMainHelp()
 
     << "\t\t--version : Show the full version of HELIOS++\n\n"
 
-    << "\t\t--test : Run tests to check helios++ behaves as expected\n\n"
-
-    << "\t\t--unzip <input_path> <output_path>\n"
-    << "\t\t\tDecompress the file at input path and write it decompressed "
-    << "at output path.\n"
-    << "\t\t\tFile at input path must be the compressed output of helios++"
-    << "\n\n"
+    << "\t\t--test : Deprecated. Run the testing executable helios_test "
+       "instead\n\n"
 
     << "\t\t--assets <dir_path> : Specify the path(s) to assets/data "
        "directory\n"
@@ -77,9 +72,12 @@ printMainHelp()
        "in LAS format (v 1.4)\n\n"
     << "\t\t--las10: Use this flag to write in LAS format (v 1.0)\n\n"
 
-    << "\t\t--zipOutput : Use this flag to generate compressed output\n\n"
+    << "\t\t--zipOutput : Use this flag to generate compressed LAS output"
+    << " (LAZ)\n\n"
 
-    << "\t\t--lasScale : Specify the decimal scale factor for LAS output"
+    << "\t\t--lasScale : Specify the decimal scale factor for LAS coordinates"
+    << "\n\t\t--lasIntensityMinDbm <dBm> : Lower intensity bound (default -120)"
+    << "\n\t\t--lasIntensityMaxDbm <dBm> : Upper intensity bound (default 30)"
     << "\n\n"
 
     << "\t\t--parallelization <integer> : Specify the parallelization "
@@ -108,14 +106,6 @@ printMainHelp()
     << "\n\t\t\tprobability of idle cores but the greater the memory "
     << "consumption."
     << "\n\t\t\t\tBy default: 4\n\n"
-
-    << "\t\t--rebuildScene : Force scene rebuild even when a previously\n"
-    << "\t\t\tbuilt scene is available\n"
-    << "\t\t\t\tBy default: previous scene is used if found\n\n"
-
-    << "\t\t--noSceneWriting : If a scene is created during asset loading,\n"
-    << "\t\t\tit will be written by default. Enabling this flag will prevent\n"
-    << "\t\t\tthis writing.\n\n"
 
     << "\t\t--kdt <integer> : Specify the type of KDTree to be built for "
     << "for the scene\n"

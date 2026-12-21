@@ -1,21 +1,40 @@
 #include <Scanner.h>
 #include <filems/facade/FMSFacade.h>
+#include <platform/InterpolatedMovingPlatformEgg.h>
 #include <scanner/detector/AbstractDetector.h>
 
 #include <iostream>
 
-#define _USE_MATH_DEFINES
 #include <cmath>
 
-#include <logging.hpp>
+#include <logger_core.hpp>
 
 #include <PulseTaskDropper.h>
 #include <PulseThreadPool.h>
 #include <Trajectory.h>
 #include <scanner/BuddingScanningPulseProcess.h>
 #include <scanner/WarehouseScanningPulseProcess.h>
+#include <scene/Scene.h>
 
-using namespace std;
+namespace {
+std::shared_ptr<Platform>
+clonePlatformForScanner(const std::shared_ptr<Platform>& platform)
+{
+  if (platform == nullptr) {
+    return nullptr;
+  }
+
+  // Clone interpolated eggs explicitly to preserve the egg type.
+  if (auto egg =
+        std::dynamic_pointer_cast<InterpolatedMovingPlatformEgg>(platform)) {
+    auto clonedEgg = std::make_shared<InterpolatedMovingPlatformEgg>();
+    egg->_clone(clonedEgg);
+    return clonedEgg;
+  }
+
+  return platform->clone();
+}
+}
 
 // ***  CONSTRUCTION / DESTRUCTION  *** //
 // ************************************ //
@@ -51,10 +70,7 @@ Scanner::Scanner(Scanner& s)
   this->state_isActive = s.state_isActive;
 
   this->fms = s.fms;
-  if (s.platform == nullptr)
-    this->platform = nullptr;
-  else
-    this->platform = s.platform->clone();
+  this->platform = clonePlatformForScanner(s.platform);
 
   if (s.allOutputPaths == nullptr)
     this->allOutputPaths = nullptr;
@@ -79,23 +95,6 @@ Scanner::Scanner(Scanner& s)
   else
     this->allMeasurementsMutex = std::make_shared<std::mutex>();
 
-  if (s.cycleMeasurements == nullptr)
-    this->cycleMeasurements = nullptr;
-  else {
-    this->cycleMeasurements =
-      std::make_shared<std::vector<Measurement>>(*s.cycleMeasurements);
-  }
-  if (s.cycleTrajectories == nullptr)
-    this->cycleTrajectories = nullptr;
-  else {
-    this->cycleTrajectories =
-      std::make_shared<std::vector<Trajectory>>(*s.cycleTrajectories);
-  }
-  if (s.cycleMeasurementsMutex == nullptr)
-    this->cycleMeasurementsMutex = nullptr;
-  else
-    this->cycleMeasurementsMutex = std::make_shared<std::mutex>();
-
   /*
    * Randomness generators must be initialized outside,
    * because DEFAULT_RG might not be instantiated at construction time
@@ -119,11 +118,7 @@ Scanner::_clone(Scanner& sc) const
   sc.state_isActive = state_isActive;
   sc.spp = nullptr; // Cannot be cloned (unique pointer)
   sc.fms = fms;
-  if (platform == nullptr) {
-    sc.platform = nullptr;
-  } else {
-    sc.platform = platform->clone();
-  }
+  sc.platform = clonePlatformForScanner(platform);
   if (allOutputPaths == nullptr) {
     sc.allOutputPaths = nullptr;
   } else {
@@ -146,23 +141,6 @@ Scanner::_clone(Scanner& sc) const
     sc.allMeasurementsMutex = nullptr;
   } else {
     sc.allMeasurementsMutex = std::make_shared<std::mutex>();
-  }
-  if (cycleMeasurements == nullptr) {
-    sc.cycleMeasurements = nullptr;
-  } else {
-    sc.cycleMeasurements =
-      std::make_shared<std::vector<Measurement>>(*cycleMeasurements);
-  }
-  if (cycleTrajectories == nullptr) {
-    sc.cycleTrajectories = nullptr;
-  } else {
-    sc.cycleTrajectories =
-      std::make_shared<std::vector<Trajectory>>(*cycleTrajectories);
-  }
-  if (cycleMeasurementsMutex == nullptr) {
-    sc.cycleMeasurementsMutex = nullptr;
-  } else {
-    sc.cycleMeasurementsMutex = std::make_shared<std::mutex>();
   }
   sc.trajectoryTimeInterval_ns = trajectoryTimeInterval_ns;
   sc.lastTrajectoryTime = lastTrajectoryTime;
@@ -188,16 +166,16 @@ Scanner::_clone(Scanner& sc) const
 // ***  M E T H O D S  *** //
 // *********************** //
 std::shared_ptr<ScannerSettings>
-Scanner::retrieveCurrentSettings(size_t const idx)
+Scanner::retrieveCurrentSettings(std::size_t const idx)
 {
-  shared_ptr<ScannerSettings> settings = make_shared<ScannerSettings>();
+  std::shared_ptr<ScannerSettings> settings =
+    std::make_shared<ScannerSettings>();
   // Settings from Scanner
   std::stringstream ss;
   ss << id << "_settings";
   settings->id = ss.str();
   settings->pulseFreq_Hz = getPulseFreq_Hz();
   settings->active = isActive();
-  settings->beamDivAngle = getBeamDivergence(idx);
   settings->trajectoryTimeInterval = trajectoryTimeInterval_ns / 1000000000.0;
   settings->maxDuration_s = maxDuration_s;
   // Settings from ScannerHead
@@ -218,25 +196,28 @@ Scanner::retrieveCurrentSettings(size_t const idx)
 }
 
 void
-Scanner::applySettingsFWF(FWFSettings settings, size_t const idx)
+Scanner::applySettingsFWF(FWFSettings settings, std::size_t const idx)
 {
+  settings.validate();
   setFWFSettings(settings, idx);
   calcRaysNumber(idx);
-  prepareDiscretization(idx);
+  preparePulse(idx);
 }
 
-string
+std::string
 Scanner::toString()
 {
   std::stringstream ss;
   ss << "Scanner: " << getScannerId() << "\n";
-  size_t const numDevices = getNumDevices();
-  for (size_t i = 0; i < numDevices; ++i) {
+  std::size_t const numDevices = getNumDevices();
+  for (std::size_t i = 0; i < numDevices; ++i) {
     ss << "Device[" << i << "]: " << getDeviceId(i) << "\n"
-       << "\tAverage Power: " << getAveragePower(i) << " W\n"
-       << "\tBeam Divergence: " << getBeamDivergence(i) * 1e3 << " mrad\n"
+       << "\tPulse Shape: " << getScanningDevice(i).getPulseShape() << "\n"
+       << "\tWhole-beam Pulse Amplitude: " << getPulseAmplitude(i) << " W\n"
+       << "\tBeam Divergence: " << getBeamDivergenceX(i) * 1e3 << " / "
+       << getBeamDivergenceY(i) * 1e3 << " mrad (X/Y)\n"
        << "\tWavelength: " << (int)(getWavelength(i) * 1e9) << " nm\n"
-       << "\tVisibility: " << getVisibility(i) << " km\n";
+       << "\tVisibility: " << getVisibility(i) << " m\n";
   }
   return ss.str();
 }
@@ -247,8 +228,8 @@ Scanner::setPulseFreq_Hz(int pulseFreq_Hz)
 
   // Check of requested pulse freq is > 0:
   if (pulseFreq_Hz < 0) {
-    logging::WARN("ERROR: Attempted to set pulse frequency < 0. "
-                  "This is not possible.");
+    LOG_WARN("ERROR: Attempted to set pulse frequency < 0. "
+             "This is not possible.");
     pulseFreq_Hz = 0;
   }
 
@@ -256,16 +237,16 @@ Scanner::setPulseFreq_Hz(int pulseFreq_Hz)
   if (std::find(getSupportedPulseFreqs_Hz().begin(),
                 getSupportedPulseFreqs_Hz().end(),
                 pulseFreq_Hz) == getSupportedPulseFreqs_Hz().end()) {
-    logging::WARN("WARNING: Specified pulse frequency is not supported "
-                  "by this device. We'll set it nevertheless.\n");
+    LOG_WARN("WARNING: Specified pulse frequency is not supported "
+             "by this device. We'll set it nevertheless.\n");
   }
 
   // Set new pulse frequency:
   cfg_setting_pulseFreq_Hz = pulseFreq_Hz;
 
-  stringstream ss;
+  std::stringstream ss;
   ss << "Pulse frequency set to " << this->cfg_setting_pulseFreq_Hz;
-  logging::INFO(ss.str());
+  LOG_INFO(ss.str());
 }
 
 // ***  SIM STEP UTILS  *** //
@@ -305,7 +286,7 @@ Scanner::handleSimStepNoise(glm::dvec3& absoluteBeamOrigin,
 }
 
 void
-Scanner::handleTrajectoryOutput(double const currentGpsTime)
+Scanner::handleTrajectoryOutput(double const currentGpsTime, Scene& scene)
 {
   // Get out of here if trajectory time interval is 0 (no trajectory output)
   if (trajectoryTimeInterval_ns == 0.0)
@@ -320,7 +301,7 @@ Scanner::handleTrajectoryOutput(double const currentGpsTime)
   lastTrajectoryTime = currentGpsTime;
 
   // Compute shifted position
-  glm::dvec3 const pos = platform->position + platform->scene->getShift();
+  glm::dvec3 const pos = platform->position + scene.getShift();
 
   // Obtain roll, pitch and yaw
   double roll, pitch, yaw;
@@ -340,12 +321,6 @@ Scanner::handleTrajectoryOutput(double const currentGpsTime)
   if (allTrajectories != nullptr) {
     std::unique_lock<std::mutex> lock(*allMeasurementsMutex);
     allTrajectories->push_back(trajectory);
-  }
-
-  // Add trajectory to cycle trajectories vector
-  if (cycleTrajectories != nullptr) {
-    std::unique_lock<std::mutex> lock(*cycleMeasurementsMutex);
-    cycleTrajectories->push_back(trajectory);
   }
 
   // Avoid repeating trajectory for non-moving platforms
@@ -382,11 +357,13 @@ void
 Scanner::buildScanningPulseProcess(
   int const parallelizationStrategy,
   PulseTaskDropper& dropper,
-  std::shared_ptr<PulseThreadPoolInterface> pool)
+  std::shared_ptr<PulseThreadPoolInterface> pool,
+  Scene& scene)
 {
   if (parallelizationStrategy == 0) {
     spp = std::unique_ptr<ScanningPulseProcess>(new BuddingScanningPulseProcess(
-      getDetector(0)->scanner,
+      getDetector(0)->scanner.lock(),
+      scene,
       dropper,
       *(std::static_pointer_cast<PulseThreadPool>(pool)),
       *randGen1,
@@ -400,7 +377,8 @@ Scanner::buildScanningPulseProcess(
   } else if (parallelizationStrategy == 1) {
     spp =
       std::unique_ptr<ScanningPulseProcess>(new WarehouseScanningPulseProcess(
-        getDetector(0)->scanner,
+        getDetector(0)->scanner.lock(),
+        scene,
         dropper,
         *(std::static_pointer_cast<PulseWarehouseThreadPool>(pool)),
         *randGen1,
@@ -417,14 +395,4 @@ Scanner::buildScanningPulseProcess(
        << "strategy: " << parallelizationStrategy;
     throw HeliosException(ss.str());
   }
-}
-
-bool
-Scanner::maxTimeElapsed(double currentGpsTime_ns, double startGpsTime_ns)
-{
-  if (maxDuration_s <= 0.0)
-    return false;
-
-  double elapsed_s = (currentGpsTime_ns - startGpsTime_ns) * 1e-9;
-  return elapsed_s >= maxDuration_s;
 }

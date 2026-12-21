@@ -4,6 +4,8 @@
 #include <filems/read/strategies/BufferedReadingStrategy.h>
 #include <filems/read/strategies/LineReadingStrategy.h>
 
+#include <optional>
+
 namespace helios {
 namespace filems {
 
@@ -23,11 +25,11 @@ protected:
    *  operation
    * @see filems::LineReadingStrategy
    */
-  LineReadingStrategy lrs;
+  std::optional<LineReadingStrategy> lrs;
   /**
    * @brief The buffer size for the buffered strategy
    */
-  size_t bufferSize;
+  std::size_t bufferSize;
 
 public:
   // ***  CONSTRUCTION / DESTRUCTION  *** //
@@ -40,7 +42,7 @@ public:
                          long const maxCharsPerLine = 8192,
                          size_t const bufferSize = 100000)
     : LineFileReader(path, openMode, maxCharsPerLine, false)
-    , lrs(ifs, this->maxCharsPerLine)
+    , lrs(std::in_place, ifs, this->maxCharsPerLine)
     , bufferSize(bufferSize)
   {
     makeBufferedStrategy();
@@ -57,7 +59,7 @@ protected:
    */
   void makeStrategy() override
   {
-    new (&lrs) LineReadingStrategy(ifs, maxCharsPerLine);
+    lrs.emplace(ifs, maxCharsPerLine);
     makeBufferedStrategy();
   }
   /**
@@ -67,7 +69,7 @@ protected:
   virtual void makeBufferedStrategy()
   {
     readingStrategy =
-      std::make_shared<BufferedReadingStrategy<std::string>>(lrs, bufferSize);
+      std::make_shared<BufferedReadingStrategy<std::string>>(*lrs, bufferSize);
   }
 
 public:

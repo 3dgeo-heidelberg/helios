@@ -1,12 +1,10 @@
 #pragma once
-
-#include <boost/archive/text_iarchive.hpp>
-#include <boost/archive/text_oarchive.hpp>
-#include <boost/serialization/base_object.hpp>
-#include <boost/serialization/split_member.hpp>
+#include <cmath>
+#include <stdexcept>
 
 #include <glm/glm.hpp>
-#include <serial.h>
+
+#include <string>
 
 #include <AABB.h>
 #include <Asset.h>
@@ -29,69 +27,6 @@ class Scene : public Asset
 {
 
 private:
-  // ***  SERIALIZATION  *** //
-  // *********************** //
-  friend class boost::serialization::access;
-  /**
-   * @brief Handle scene save operation
-   * @tparam Archive Type of rendering
-   * @param ar Specific rendering for the stream of bytes
-   * @param s Scene to be saved
-   * @param version Version number for the Scene
-   */
-  template<class Archive>
-  void save(Archive& ar, unsigned int const version) const
-  {
-    // Register primitive derivates
-    ar.template register_type<Vertex>();
-    ar.template register_type<AABB>();
-    ar.template register_type<Triangle>();
-    ar.template register_type<Voxel>();
-    ar.template register_type<DetailedVoxel>();
-
-    // Save the scene itself
-    boost::serialization::void_cast_register<Scene, Asset>();
-    ar& boost::serialization::base_object<Asset>(*this);
-    ar & kdgf;
-    // ar &kdgrove; // KDGrove not saved because trees might be too deep
-    ar & bbox;
-    ar & bbox_crs;
-    ar & primitives;
-    ar & parts;
-  }
-  /**
-   * @brief Handle scene load operation
-   * @tparam Archive Type of rendering
-   * @param ar Specific rendering for the stream of bytes
-   * @param s Scene to be loaded
-   * @param version Version number for the Scene
-   */
-  template<class Archive>
-  void load(Archive& ar, unsigned int const fileVersion)
-  {
-    // Register primitive derivates
-    ar.template register_type<Vertex>();
-    ar.template register_type<AABB>();
-    ar.template register_type<Triangle>();
-    ar.template register_type<Voxel>();
-    ar.template register_type<DetailedVoxel>();
-
-    // Load the scene itself
-    boost::serialization::void_cast_register<Scene, Asset>();
-    ar& boost::serialization::base_object<Asset>(*this);
-    ar & kdgf;
-    // ar &kdgrove; // KDTree not loaded because it might be too deep
-    ar & bbox;
-    ar & bbox_crs;
-    ar & primitives;
-    ar & parts;
-
-    // Build KDTree from primitives
-    if (kdgf != nullptr)
-      buildKDGroveWithLog(true);
-  }
-  BOOST_SERIALIZATION_SPLIT_MEMBER();
-
 protected:
   // ***  ATTRIBUTES  *** //
   // ******************** //
@@ -132,7 +67,7 @@ protected:
    * @see SpectralLibrary::defaultReflectance
    * @see XmlSurveyLoader::createSurveyFromXml
    */
-  double defaultReflectance = 50.0;
+  double defaultReflectance = 0.5;
 
 public:
   /**
@@ -165,6 +100,25 @@ public:
       delete p;
   }
   Scene(Scene& s);
+
+  /**
+   * @brief Save scene state to a cereal binary archive.
+   *
+   * This API is C++-only for now (no Python bindings exposure).
+   *
+   * @param path Path to the destination file.
+   * @param compressionLevel zlib compression level in [0, 9], where 0 means
+   *  no compression and 6 is zlib's default compression level.
+   */
+  void saveCereal(std::string const& path, int compressionLevel = 6) const;
+  /**
+   * @brief Load scene state from a cereal binary archive.
+   *
+   * Current scene content will be released before loading.
+   *
+   * @param path Path to the source file.
+   */
+  void loadCereal(std::string const& path);
 
   // ***   M E T H O D S   *** //
   // ************************* //
@@ -262,11 +216,16 @@ public:
 
   /**
    * @brief For each scene part which is flagged as forceOnGround, it will be
-   *  vertically translated to closest ground scene part.
+   *  vertically translated to closest ground scene part. If there is no
+   *  forceOnGround scene part, the algorithm is skipped.
    *
-   * This function requires that there is at least one scene part flagged as
-   *  ground, otherwise it is not possible to apply it. The algorithm can be
-   *  described in 5 steps:
+   * This function requires that if any part is forced, there must be at
+   * least one ground part, otherwise it is not possible to apply it.
+   *
+   * The algorithm can be described in 5 steps:
+   *
+   * 0. Check if there is any scene part requesting to be translated onto the
+   *    ground (forceOnGround).
    *
    * 1. For any ground scene part, find its min
    *    \f$a_i = (a_{ix}, a_{iy}, a_{iz})\f$ and max
@@ -497,6 +456,9 @@ public:
    */
   inline void setDefaultReflectance(double const defaultReflectance)
   {
+    if (!std::isfinite(defaultReflectance) || defaultReflectance < 0 ||
+        defaultReflectance > 1)
+      throw std::invalid_argument("Default reflectance must be in [0, 1]");
     this->defaultReflectance = defaultReflectance;
   }
   /**
@@ -510,20 +472,6 @@ public:
    * @see XmlSurveyLoader::createSurveyFromXml
    */
   inline double getDefaultReflectance() const { return defaultReflectance; }
-
-  // ***   READ/WRITE  *** //
-  // ********************* //
-  /**
-   * @brief Serialize the scene and write it to given output file
-   * @param path Path to output file where serialized scene shall be stored
-   */
-  virtual void writeObject(std::string path);
-  /**
-   * @brief Read serialized scene from given file
-   * @param path Path to file where a serialized scene is stored
-   * @return Imported scene
-   */
-  static Scene* readObject(std::string path);
 
   // ***  SIMULATION STEP  *** //
   // ************************* //

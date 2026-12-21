@@ -1,7 +1,5 @@
 #pragma once
 
-#include <boost/serialization/access.hpp>
-
 /**
  * @author Alberto M. Esmoris Pena
  * @version 1.0
@@ -15,19 +13,7 @@ template<typename NodeType>
 class ITreeIterator
 {
 private:
-  // ***  SERIALIZATION  *** //
   // *********************** //
-  friend class boost::serialization::access;
-  /**
-   * @brief Serialize a ITreeIterator to a stream of bytes
-   * @tparam Archive Type of rendering
-   * @param ar Specific rendering for the stream of bytes
-   * @param version Version number for the ITreeIterator
-   */
-  template<class Archive>
-  void serialize(Archive& ar, unsigned int const version)
-  {
-  }
 
 public:
   // ***  CONSTRUCTION / DESTRUCTION  *** //
