@@ -56,8 +56,7 @@ can be passed with e.g. `--config-settings=cmake.define.BUILD_TESTING="ON"`.
 
 ## ℹ Documentation
 
-As a starting point, please consult the [wiki](https://github.com/3dgeo-heidelberg/helios/wiki/First-steps). 
-We suggest you take the "first steps" tour to get to know the core concepts of the software.
+As a starting point, please consult the [documentation](https://heliospp.readthedocs.io/). 
 
 Official website: https://uni-heidelberg.de/helios
 
@@ -146,26 +145,22 @@ Example to run the arboretum demo survey:
 helios data/surveys/demo/tls_arbaro_demo.xml --format laz
 ```
 
-## :gift: Related projects and Contributions
-
-### :rocket: helios launcher
-
-Not a fan of the command line? Check out the graphical helios launcher by [Jonathan Schellhase](https://github.com/dg-505) at [github.com/dg-505/helios-launcher](https://github.com/dg-505/helios-launcher). 
-You can select the HELIOS++ installation directory and the survey path, and set additional options in a text field. Clicking the "Run" button will execute the survey and display the output in a text window. Another button opens the output folder for you. As simple as that.
+## :gift: Related Projects and Contributions
 
 ### :film_strip: Blender Add-ons
 
-#### Blender2Helios
+#### heliosbuilder (3DGeo; HELIOS++ >= v3.0)
+
+[heliosbuilder](https://github.com/3dgeo-heidelberg/heliosbuilder) is our compact but powerful Blender add-on to run HELIOS++ over Blender scenes with a live preview. It also generates survey scripts compatible with the HELIOS++ API which can be used as a starting point for automatic simulation experiments.
+
+#### Blender2Helios (external; HELIOS++ < v3.0)
 
 Since December 2019, the [Blender2Helios](https://github.com/neumicha/Blender2Helios) add-on by [Michael Neumann](https://github.com/neumicha) allows easy conversion of Blender scenes to HELIOS++ scenes. Semantic labels are also supported and can be combined easily by using collections in Blender. 
 
-#### dyn_b2h
+### :rocket: helios launcher (external; HELIOS++ < v3.0)
 
-Our two own Blender add-ons allow you to export animated Blender scenes to HELIOS++, providing an interface to probably the most popular free and open source 3D software. `dyn_b2h` exports a Blender animation to a dynamic HELIOS++ scene with rigid motions, while `multi_epoch_b2h` exports static snapshots of the animation, creating a time series of HELIOS++ scenes. The add-ons include exporting scene part OBJ files and writing scene XML files, and can also be used for static scenes. Download the add-ons from the [GitHub repo](https://github.com/3dgeo-heidelberg/dyn_b2h) and get started!
-
-### :earth_africa: QGIS Plugin
-
-Our QGIS Plugin AEOS embeds HELIOS++ into one of the most widely used GIS applications. It enables the creation of HELIOS++ surveys using QGIS vector and raster layers and the subsequent execution of the surveys, with direct availability of the results in the form of a QGIS point cloud layer. Crucially, it allows for instant visualisation of both the input and output of a HELIOS++ simulation within a familiar user interface, thereby greatly improving ease of use. In Greek mythology, Aeos is the name of one of the four horses that pulls Helios' fiery chariot accross the sky. Feel free to download AEOS from its own [GitHub repo](https://github.com/3dgeo-heidelberg/aeos) and add it to your arsenal of QGIS plugins now!
+Not a fan of the command line? Check out the graphical helios launcher by [Jonathan Schellhase](https://github.com/dg-505) at [github.com/dg-505/helios-launcher](https://github.com/dg-505/helios-launcher). 
+You can select the HELIOS++ installation directory and the survey path, and set additional options in a text field. Clicking the "Run" button will execute the survey and display the output in a text window. Another button opens the output folder for you. As simple as that.
 
 ## :palms_up_together: Contributing
 
