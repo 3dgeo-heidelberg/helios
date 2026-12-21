@@ -54,7 +54,7 @@ This will install the HELIOS++ Python package in editable mode and expose the
 CMake build directory used as `build` (adapt as needed). Additional CMake variables
 can be passed with e.g. `--config-settings=cmake.define.BUILD_TESTING="ON"`.
 
-## ℹ Documentation
+## ℹ️ Documentation
 
 As a starting point, please consult the [documentation](https://heliospp.readthedocs.io/). 
 
