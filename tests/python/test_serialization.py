@@ -827,7 +827,7 @@ def test_dynamic_xml_survey_yaml_uses_root_provenance(tmp_path):
         loaded.scene.to_yaml(tmp_path / "implicit_dynamic_scene.yaml")
 
 
-def test_dynamic_scene_non_binary_bundle_roundtrip(tmp_path):
+def test_dynamic_scene_non_binary_bundle_roundtrip(tmp_path, monkeypatch):
     scene = DynamicScene.from_xml("data/scenes/dyn/dyn_cube_scene.xml")
     bundle_dir = tmp_path / "dynamic_scene_bundle"
     root_yaml = scene.to_bundle(bundle_dir, binary=False)
@@ -840,11 +840,84 @@ def test_dynamic_scene_non_binary_bundle_roundtrip(tmp_path):
     bundled_scene_file = document["provenance"]["constructor"]["kwargs"]["scene_file"]
     assert bundled_scene_file == "dyn_cube_scene.xml"
     assert (bundle_dir / bundled_scene_file).exists()
+    expected_sceneparts = ["groundplane.obj", "groundplane.mtl", "cube.obj", "cube.mtl"]
+    for sp in expected_sceneparts:
+        assert (bundle_dir / sp).exists()
+    bundled_xml = (bundle_dir / bundled_scene_file).read_text(encoding="utf-8")
+    assert 'value="groundplane.obj"' in bundled_xml
+    assert 'value="cube.obj"' in bundled_xml
     assert "binary" not in document
 
-    loaded = DynamicScene.from_bundle(bundle_dir)
+    # Load the relocated bundle in isolation, so files missing from the bundle
+    # cannot be resolved from the repository's "data" directory. The first
+    # built-in asset directory is the cwd captured at import time (the repo
+    # root), so chdir alone is not enough: replace it, keep the package dirs
+    # (XSD schemas). monkeypatch restores everything after the test.
+    relocated_bundle = bundle_dir.rename(tmp_path / "relocated_bundle")
+    monkeypatch.chdir(tmp_path)
+    builtin_dirs = [tmp_path, *helios.utils._builtin_asset_directories[1:]]
+    monkeypatch.setattr(helios.utils, "_custom_asset_directories", [])
+    monkeypatch.setattr(helios.utils, "_builtin_asset_directories", builtin_dirs)
+    with pytest.raises(FileNotFoundError):
+        DynamicScene.from_xml("data/scenes/dyn/dyn_cube_scene.xml")
+
+    loaded = DynamicScene.from_bundle(relocated_bundle)
     assert isinstance(loaded, DynamicScene)
     assert loaded._playback_state().name == "FRESH"
+    # from_bundle must not leak the bundle directory into the search path
+    assert get_asset_directories() == builtin_dirs
+
+
+def test_scene_xml_bundle_copies_matfile(tmp_path):
+    scene_xml = tmp_path / "geotiff_matfile_scene.xml"
+    scene_xml.write_text(
+        """<?xml version="1.0" encoding="UTF-8"?>
+<document>
+    <!-- comment must survive bundling -->
+    <scene id="geotiff_matfile_scene" name="GeoTiffMatfileScene">
+        <part>
+            <filter type="geotiffloader">
+                <param type="string" key="filepath" value="data/sceneparts/basic/groundplane/groundplane.tif" />
+                <param type="string" key="matfile" value="data/sceneparts/toyblocks/cube.mtl" />
+                <param type="string" key="matname" value="Material.001" />
+            </filter>
+        </part>
+    </scene>
+</document>
+""",
+        encoding="utf-8",
+    )
+    scene = StaticScene.from_xml(scene_xml)
+    bundle_dir = tmp_path / "bundle"
+    scene.to_bundle(bundle_dir, binary=False)
+
+    assert (bundle_dir / "groundplane.tif").exists()
+    assert (bundle_dir / "cube.mtl").exists()
+    bundled_xml = (bundle_dir / scene_xml.name).read_text(encoding="utf-8")
+    assert 'value="groundplane.tif"' in bundled_xml
+    assert 'value="cube.mtl"' in bundled_xml
+    assert "comment must survive bundling" in bundled_xml
+
+
+def test_scene_xml_bundle_rejects_efilepath(tmp_path):
+    scene_xml = tmp_path / "efilepath_scene.xml"
+    scene_xml.write_text(
+        """<?xml version="1.0" encoding="UTF-8"?>
+<document>
+    <scene id="efilepath_scene" name="EFilePathScene">
+        <part>
+            <filter type="objloader">
+                <param type="string" key="efilepath" value="data/sceneparts/toyblocks/cube.obj" />
+            </filter>
+        </part>
+    </scene>
+</document>
+""",
+        encoding="utf-8",
+    )
+    scene = StaticScene.from_xml(scene_xml)
+    with pytest.raises(NotImplementedError, match="efilepath"):
+        scene.to_bundle(tmp_path / "bundle", binary=False)
 
 
 def test_dynamic_scene_binary_serialization_is_unavailable(tmp_path):

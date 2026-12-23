@@ -25,6 +25,7 @@ import numpy as np
 import os
 import shlex
 import shutil
+import xml.etree.ElementTree as ET
 import yaml
 
 # Bumping this rejects all documents from previous major versions.
@@ -628,6 +629,10 @@ def _copy_asset_with_dependencies(
         _copy_mtl_with_dependencies(source, target_path, context, copied_sources)
         return
 
+    if suffix == ".xml":
+        _copy_xml_with_dependencies(source, target_path, context, copied_sources)
+        return
+
     target_path.parent.mkdir(parents=True, exist_ok=True)
     if source != target_path.resolve():
         shutil.copy2(source, target_path)
@@ -715,7 +720,9 @@ def _copy_obj_with_dependencies(
     if source != target.resolve():
         shutil.copy2(source, target)
 
-    material_sources = context.obj_material_sources.get(source.resolve(), [])
+    material_sources = context.obj_material_sources.get(
+        source.resolve()
+    ) or _collect_obj_mtllib_sources(source)
     if not material_sources:
         return
 
@@ -751,6 +758,73 @@ def _copy_mtl_with_dependencies(
         for line in lines
     ]
     _write_text_asset(target, rewritten, trailing_newline)
+
+
+def _collect_obj_mtllib_sources(obj_source: Path) -> list[Path]:
+    """Collect MTL files referenced by ``mtllib`` lines of an OBJ file.
+
+    Mirrors the C++ OBJ loader, which resolves ``mtllib`` relative to the OBJ
+    file's directory. Used for OBJs whose materials were not registered from
+    model provenance (e.g. OBJs referenced from scene XML files).
+    """
+
+    sources: list[Path] = []
+    with obj_source.open("r", encoding="utf-8", errors="ignore") as handle:
+        for line in handle:
+            parts = line.split(maxsplit=1)
+            if len(parts) != 2 or parts[0] != "mtllib":
+                continue
+            candidate = (obj_source.parent / parts[1].strip()).resolve()
+            if candidate.is_file() and candidate not in sources:
+                sources.append(candidate)
+    return sources
+
+
+def _copy_xml_with_dependencies(
+    source: Path,
+    target: Path,
+    context: _BundleCopyContext,
+    copied_sources: set[Path],
+) -> None:
+    """Copy an XML file while bundling files referenced by ``<param>`` elements.
+
+    ``filepath`` and ``matfile`` values are resolved against the bundle and the
+    asset directories (as the C++ scene loader does), copied with their own
+    dependencies, and rewritten to bundle-local names.
+    """
+
+    parser = ET.XMLParser(target=ET.TreeBuilder(insert_comments=True))
+    tree = ET.parse(source, parser=parser)
+
+    changed = False
+    for param in tree.iter("param"):
+        key = param.get("key")
+        if key == "efilepath":
+            raise NotImplementedError(
+                f"Bundling 'efilepath' expressions is not supported yet "
+                f"(found '{param.get('value')}' in '{source}')."
+            )
+        if key not in ("filepath", "matfile"):
+            continue
+
+        value = param.get("value")
+        if not value:
+            continue
+        dep_source = _resolve_reference_source(Path(value), context.bundle_dir)
+        if dep_source is None:
+            continue
+
+        dep_name = _reserve_bundle_filename(dep_source, context)
+        _copy_asset_with_dependencies(dep_source, dep_name, context, copied_sources)
+        if dep_name != value:
+            param.set("value", dep_name)
+            changed = True
+
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if changed:
+        tree.write(target, encoding="UTF-8", xml_declaration=True)
+    elif source != target.resolve():
+        shutil.copy2(source, target)
 
 
 def _rewrite_mtl_line(
