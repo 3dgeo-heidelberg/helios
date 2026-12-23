@@ -877,7 +877,7 @@ def test_scene_xml_bundle_copies_matfile(tmp_path):
     <scene id="geotiff_matfile_scene" name="GeoTiffMatfileScene">
         <part>
             <filter type="geotiffloader">
-                <param type="string" key="filepath" value="data/sceneparts/tiff/dem_hd.tif" />
+                <param type="string" key="filepath" value="data/sceneparts/basic/groundplane/groundplane.tif" />
                 <param type="string" key="matfile" value="data/sceneparts/toyblocks/cube.mtl" />
                 <param type="string" key="matname" value="Material.001" />
             </filter>
@@ -891,10 +891,10 @@ def test_scene_xml_bundle_copies_matfile(tmp_path):
     bundle_dir = tmp_path / "bundle"
     scene.to_bundle(bundle_dir, binary=False)
 
-    assert (bundle_dir / "dem_hd.tif").exists()
+    assert (bundle_dir / "groundplane.tif").exists()
     assert (bundle_dir / "cube.mtl").exists()
     bundled_xml = (bundle_dir / scene_xml.name).read_text(encoding="utf-8")
-    assert 'value="dem_hd.tif"' in bundled_xml
+    assert 'value="groundplane.tif"' in bundled_xml
     assert 'value="cube.mtl"' in bundled_xml
     assert "comment must survive bundling" in bundled_xml
 
