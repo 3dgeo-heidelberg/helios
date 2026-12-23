@@ -1293,6 +1293,10 @@ def test_update_material_attribute_incorrect_name():
         not_mat = ScenePart()
         scene_part.materials["Material.007"] = not_mat
 
+    with pytest.raises(KeyError):
+        scene_part_tif = ScenePart.from_tiff("data/sceneparts/basic/plane/plane.tif")
+        scene_part_tif.materials["IncorrectMaterialName"].reflectance = 0.3
+
 
 def test_material_dict_iteration():
     scene_part = ScenePart.from_obj("data/sceneparts/toyblocks/cylinder.obj")
