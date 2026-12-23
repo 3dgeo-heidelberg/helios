@@ -2,6 +2,7 @@
 #include <FileUtils.h>
 #include <Triangle.h>
 #include <Vertex.h>
+#include <cmath>
 #include <fstream>
 #include <logger_core.hpp>
 #include <ogrsf_frmts.h>
@@ -25,7 +26,7 @@ GeoTiffFileLoader::run()
   ss.str("");
 
   std::fstream file;
-  GDALDataset* tiff;
+  GDALDataset* tiff = nullptr;
 
   try {
     // Extract data from tiff file
@@ -53,7 +54,24 @@ GeoTiffFileLoader::run()
 
     // Release vertices
     releaseVertices();
+
+    // Fail early with a clear message instead of producing an empty part
+    if (primsOut->mPrimitives.empty()) {
+      int hasNoData = 0;
+      double const nodata = raster->GetNoDataValue(&hasNoData);
+      std::stringstream emptySs;
+      emptySs << "GeoTIFF produced no geometry (raster size " << rasterWidth
+              << " x " << rasterHeight << "). A triangle needs three valid "
+              << "neighbouring pixels; pixels are invalid if they are NaN";
+      if (hasNoData)
+        emptySs << " or equal to the nodata value (" << nodata << ")";
+      emptySs << ".";
+      throw HeliosException(emptySs.str());
+    }
   } catch (std::exception& e) {
+    if (tiff != nullptr)
+      GDALClose(tiff);
+    ss.str("");
     ss << "File (" << filePathString << ") could not be successfully read."
        << "\n\tException: " << e.what() << "\n"
        << "Aborting load attempt.";
@@ -174,7 +192,12 @@ void
 GeoTiffFileLoader::fillVertices()
 {
   float z;
-  float nodata = raster->GetNoDataValue();
+  // GDAL returns a placeholder (e.g. 0.0) if no nodata value is set, so only
+  // compare against it when the band actually defines one.
+  // We pass a pointer to the hasNoData flag, so GDAL writes to the variable
+  // whether it found a NoData value or not
+  int hasNoData = 0;
+  float const nodata = raster->GetNoDataValue(&hasNoData);
   Vertex* v;
   vertices = new Vertex**[rasterWidth];
   double halfPixelWidth = pixelWidth / 2.0;
@@ -200,7 +223,7 @@ GeoTiffFileLoader::fillVertices()
            << "(" << x << ", " << y << ")" << std::endl;
         LOG_WARN(ss.str());
       }
-      if (std::abs(z - nodata) < eps) {
+      if (std::isnan(z) || (hasNoData && std::abs(z - nodata) < eps)) {
         v = nullptr;
       } else {
         v = new Vertex();

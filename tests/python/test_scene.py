@@ -9,6 +9,7 @@ from helios.utils import *
 
 import copy
 import math
+import struct
 from pathlib import Path
 from pydantic import ValidationError
 
@@ -20,6 +21,42 @@ from helios import HeliosException
 from helios.validation import CompressionLevel
 
 o3d = pytest.importorskip("open3d")
+
+
+def _write_float32_tiff(path: Path, values: list[list[float]]) -> None:
+    """Write a minimal uncompressed single-band float32 TIFF (no georeferencing)."""
+
+    height = len(values)
+    width = len(values[0])
+    pixels = b"".join(struct.pack("<f", v) for row in values for v in row)
+
+    entries = [
+        # (tag, type, count, value); type 3 = SHORT, 4 = LONG
+        (256, 4, 1, width),  # ImageWidth
+        (257, 4, 1, height),  # ImageLength
+        (258, 3, 1, 32),  # BitsPerSample
+        (259, 3, 1, 1),  # Compression: none
+        (262, 3, 1, 1),  # PhotometricInterpretation: BlackIsZero
+        (273, 4, 1, 0),  # StripOffsets, patched below
+        (277, 3, 1, 1),  # SamplesPerPixel
+        (278, 4, 1, height),  # RowsPerStrip
+        (279, 4, 1, len(pixels)),  # StripByteCounts
+        (339, 3, 1, 3),  # SampleFormat: IEEE floating point
+    ]
+    ifd_offset = 8
+    pixel_offset = ifd_offset + 2 + 12 * len(entries) + 4
+
+    ifd = struct.pack("<H", len(entries))
+    for tag, typ, count, value in entries:
+        if tag == 273:
+            value = pixel_offset
+        packed_value = (
+            struct.pack("<HH", value, 0) if typ == 3 else struct.pack("<I", value)
+        )
+        ifd += struct.pack("<HHI", tag, typ, count) + packed_value
+    ifd += struct.pack("<I", 0)  # no further IFD
+
+    path.write_bytes(b"II*\x00" + struct.pack("<I", ifd_offset) + ifd + pixels)
 
 
 def _write_xyz_file(path: Path, separator: str = " ") -> None:
@@ -437,6 +474,44 @@ def test_scenepart_from_tiff():
 def test_scenepart_from_tiffs():
     scene_parts = ScenePart.from_tiffs("data/test/*.tif")
     assert len(scene_parts) == 2
+
+
+@pytest.mark.parametrize(
+    "tiff_file",
+    [
+        "data/sceneparts/basic/plane/plane.tif",
+        "data/sceneparts/basic/groundplane/groundplane.tif",
+    ],
+)
+def test_flat_tiff_without_nodata_is_loaded(tiff_file):
+    # All-zero rasters without a nodata value must not be treated as nodata:
+    # GDAL reports 0.0 as placeholder nodata value when none is set.
+    # 201 x 201 raster -> 200 x 200 cells with two triangles each
+    scene_part = ScenePart.from_tiff(tiff_file)
+    assert len(scene_part._cpp_object.primitives) == 2 * 200 * 200
+    StaticScene(scene_parts=[scene_part])
+
+
+def test_tiff_with_nan_pixels_skips_them(tmp_path):
+    tiff_file = tmp_path / "partial_nan.tif"
+    # Only the top-left cell has three valid corners -> exactly one triangle
+    _write_float32_tiff(
+        tiff_file,
+        [
+            [1.0, 1.0, math.nan],
+            [1.0, math.nan, math.nan],
+            [math.nan, math.nan, math.nan],
+        ],
+    )
+    scene_part = ScenePart.from_tiff(tiff_file)
+    assert len(scene_part._cpp_object.primitives) == 1
+
+
+def test_tiff_without_valid_pixels_raises_clear_error(tmp_path):
+    tiff_file = tmp_path / "all_nan.tif"
+    _write_float32_tiff(tiff_file, [[math.nan, math.nan], [math.nan, math.nan]])
+    with pytest.raises(HeliosException, match="GeoTIFF produced no geometry"):
+        ScenePart.from_tiff(tiff_file)
 
 
 def test_scenepart_from_xyz(xyz_file, xyz_file_comma):
@@ -1217,11 +1292,6 @@ def test_update_material_attribute_incorrect_name():
     with pytest.raises(TypeError):
         not_mat = ScenePart()
         scene_part.materials["Material.007"] = not_mat
-
-    with pytest.raises(KeyError):
-        scene_part_tif = ScenePart.from_tiff("data/sceneparts/basic/plane/plane.tif")
-        scene_part_tif.materials["default"].reflectance = 0.3
-        # fails because there are no properties to assign to
 
 
 def test_material_dict_iteration():
