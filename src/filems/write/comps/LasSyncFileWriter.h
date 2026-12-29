@@ -1,5 +1,6 @@
 #pragma once
 
+#include <filems/util/LasReturnOverflowTracker.h>
 #include <filems/util/LasWriterSpec.h>
 #include <filems/write/comps/SingleSyncFileWriter.h>
 
@@ -9,6 +10,7 @@
 #include <ctime>
 #include <memory>
 #include <string>
+#include <utility>
 
 namespace helios {
 namespace filems {
@@ -38,6 +40,16 @@ protected:
    * @brief Flag used to control the sync writer status
    */
   bool finished;
+  /**
+   * @brief Tracker for return numbers exceeding the LAS format limit
+   */
+  std::shared_ptr<LasReturnOverflowTracker> returnOverflowTracker;
+  /**
+   * @brief Whether this writer owns emitting the return overflow warning on
+   *  finish (true for standalone usage, false when shared with a run-level
+   *  BaseMeasurementWriter).
+   */
+  bool ownsReturnOverflowTracker = false;
 
 public:
   // ***  CONSTRUCTION / DESTRUCTION  *** //
@@ -55,16 +67,21 @@ public:
    * @see filems::LasWriterSpec::offset
    * @see filems::LasWriterSpec
    */
-  explicit LasSyncFileWriter(const std::string& path,
-                             bool const compress = false,
-                             double const scaleFactor = 0.0001,
-                             glm::dvec3 const offset = glm::dvec3(0, 0, 0),
-                             LasIntensitySettings intensity = {},
-                             bool const writeHitObjectClass = false,
-                             bool const createWriter = true)
+  explicit LasSyncFileWriter(
+    const std::string& path,
+    bool const compress = false,
+    double const scaleFactor = 0.0001,
+    glm::dvec3 const offset = glm::dvec3(0, 0, 0),
+    LasIntensitySettings intensity = {},
+    bool const writeHitObjectClass = false,
+    bool const createWriter = true,
+    std::shared_ptr<LasReturnOverflowTracker> tracker = nullptr)
     : SingleSyncFileWriter<WriteArgs...>(path)
     , lws(path, scaleFactor, offset, intensity, writeHitObjectClass)
     , finished(false)
+    , returnOverflowTracker(
+        tracker ? tracker : std::make_shared<LasReturnOverflowTracker>())
+    , ownsReturnOverflowTracker(tracker == nullptr)
   {
     // If construct must create the writer
     if (createWriter) {
@@ -123,6 +140,9 @@ public:
     lws.finish();    // Finish the initialized specification
     lw->close();     // Close the writer itself
     finished = true; // Flag as finished
+    if (ownsReturnOverflowTracker && returnOverflowTracker) {
+      returnOverflowTracker->flushAndWarn();
+    }
   };
 };
 

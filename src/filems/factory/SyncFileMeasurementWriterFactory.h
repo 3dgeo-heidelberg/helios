@@ -17,6 +17,7 @@
 
 #pragma once
 
+#include <filems/util/LasReturnOverflowTracker.h>
 #include <filems/write/comps/Las14MultiVectorialSyncFileMeasurementWriter.h>
 #include <filems/write/comps/Las14SyncFileMeasurementWriter.h>
 #include <filems/write/comps/Las14VectorialSyncFileMeasurementWriter.h>
@@ -32,6 +33,7 @@
 #include <memory>
 #include <sstream>
 #include <string>
+#include <utility>
 
 namespace helios {
 namespace filems {
@@ -72,13 +74,15 @@ public:
    * @see LasSyncFileWriter::offset
    */
   static std::shared_ptr<SyncFileWriter<Measurement const&, glm::dvec3 const&>>
-  makeWriter(WriterType const type,
-             const std::string& path,
-             bool const compress = false,
-             double const scaleFactor = 0.0001,
-             glm::dvec3 const offset = glm::dvec3(0, 0, 0),
-             LasIntensitySettings intensity = {},
-             bool const writeHitObjectClass = false)
+  makeWriter(
+    WriterType const type,
+    const std::string& path,
+    bool const compress = false,
+    double const scaleFactor = 0.0001,
+    glm::dvec3 const offset = glm::dvec3(0, 0, 0),
+    LasIntensitySettings intensity = {},
+    bool const writeHitObjectClass = false,
+    std::shared_ptr<LasReturnOverflowTracker> returnOverflowTracker = nullptr)
   {
     switch (type) {
       case las10Type:
@@ -88,7 +92,9 @@ public:
           scaleFactor, // Scale factor
           offset,      // Offset
           intensity,
-          writeHitObjectClass);
+          writeHitObjectClass,
+          true,
+          std::move(returnOverflowTracker));
       case las14Type:
         return std::make_shared<Las14SyncFileMeasurementWriter>(
           path,        // Output path
@@ -96,7 +102,8 @@ public:
           scaleFactor, // Scale factor
           offset,      // Offset
           intensity,
-          writeHitObjectClass);
+          writeHitObjectClass,
+          std::move(returnOverflowTracker));
       case simpleType:
         return std::make_shared<SimpleSyncFileMeasurementWriter>(path);
     }
@@ -119,13 +126,15 @@ public:
    */
   static std::shared_ptr<
     SyncFileWriter<std::vector<Measurement> const&, glm::dvec3 const&>>
-  makeVectorialWriter(WriterType const type,
-                      const std::string& path,
-                      bool const compress = false,
-                      double const scaleFactor = 0.0001,
-                      glm::dvec3 const offset = glm::dvec3(0, 0, 0),
-                      LasIntensitySettings intensity = {},
-                      bool const writeHitObjectClass = false)
+  makeVectorialWriter(
+    WriterType const type,
+    const std::string& path,
+    bool const compress = false,
+    double const scaleFactor = 0.0001,
+    glm::dvec3 const offset = glm::dvec3(0, 0, 0),
+    LasIntensitySettings intensity = {},
+    bool const writeHitObjectClass = false,
+    std::shared_ptr<LasReturnOverflowTracker> returnOverflowTracker = nullptr)
   {
     switch (type) {
       case las10Type:
@@ -135,7 +144,9 @@ public:
           scaleFactor, // Scale factor
           offset,      // Offset
           intensity,
-          writeHitObjectClass);
+          writeHitObjectClass,
+          true,
+          std::move(returnOverflowTracker));
       case las14Type:
         return std::make_shared<Las14VectorialSyncFileMeasurementWriter>(
           path,        // Output path
@@ -143,7 +154,9 @@ public:
           scaleFactor, // Scale factor
           offset,      // Offset
           intensity,
-          writeHitObjectClass);
+          writeHitObjectClass,
+          true,
+          std::move(returnOverflowTracker));
       case simpleType:
         return std::make_shared<SimpleVectorialSyncFileMeasurementWriter>(path);
     }
@@ -166,13 +179,15 @@ public:
    */
   static std::shared_ptr<
     SyncFileWriter<std::vector<Measurement> const&, glm::dvec3 const&>>
-  makeMultiVectorialWriter(WriterType const type,
-                           std::vector<std::string> const& path,
-                           bool const compress,
-                           std::vector<double> const& scaleFactor,
-                           std::vector<glm::dvec3> const& offset,
-                           LasIntensitySettings intensity,
-                           bool const writeHitObjectClass = false)
+  makeMultiVectorialWriter(
+    WriterType const type,
+    std::vector<std::string> const& path,
+    bool const compress,
+    std::vector<double> const& scaleFactor,
+    std::vector<glm::dvec3> const& offset,
+    LasIntensitySettings intensity,
+    bool const writeHitObjectClass = false,
+    std::shared_ptr<LasReturnOverflowTracker> returnOverflowTracker = nullptr)
   {
     switch (type) {
       case las10Type:
@@ -182,7 +197,9 @@ public:
           scaleFactor, // Scale factor
           offset,      // Offset
           intensity,
-          writeHitObjectClass);
+          writeHitObjectClass,
+          true,
+          std::move(returnOverflowTracker));
       case las14Type:
         return std::make_shared<Las14MultiVectorialSyncFileMeasurementWriter>(
           path,        // Output path
@@ -190,7 +207,9 @@ public:
           scaleFactor, // Scale factor
           offset,      // Offset
           intensity,
-          writeHitObjectClass);
+          writeHitObjectClass,
+          true,
+          std::move(returnOverflowTracker));
       case simpleType:
         return std::make_shared<SimpleMultiVectorialSyncFileMeasurementWriter>(
           path);

@@ -23,7 +23,7 @@ public:
   /**
    * @brief The index of the scanning device which generated the measurement
    */
-  std::size_t devIdx;
+  std::size_t devIdx = 0;
   /**
    * @brief ID of hit object
    */
@@ -75,7 +75,7 @@ public:
   /**
    * @brief Measurement GPS time
    */
-  double gpsTime;
+  double gpsTime = 0.0;
   /**
    * @brief Current leg index (only for point cloud output in Python API)
    */

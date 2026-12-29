@@ -75,6 +75,10 @@ BaseMeasurementWriter<WriteArgs...>::finish()
     if (w != current)
       w->finish();
   }
+
+  if (returnOverflowTracker) {
+    returnOverflowTracker->flushAndWarn();
+  }
 }
 
 // ***  GETTERs and SETTERs  *** //

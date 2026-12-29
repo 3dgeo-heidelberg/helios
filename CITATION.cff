@@ -11,6 +11,9 @@ authors:
     given-names: Dmitrii
   - family-names: Kempf
     given-names: Dominic
+  - family-names: Chen
+    given-names: Junhao
+    affiliation: SIGS, Tsinghua University
 identifiers:
   - type: doi
     value: 10.5281/zenodo.4452870

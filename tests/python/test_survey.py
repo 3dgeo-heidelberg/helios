@@ -1208,3 +1208,218 @@ def test_survey_transmittive_voxels(tmp_path):
         assert np.all(points["intensity"] > 0)
 
     assert erectophile.shape[0] > 1.3 * planophile.shape[0]
+
+
+def _write_multi_return_slats_obj(directory):
+    """Write 20 non-overlapping vertical slats at staggered ranges so a single
+    wide pulse produces more than 15 distinct full-waveform returns."""
+
+    mtl_path = directory / "slats.mtl"
+    mtl_path.write_text("newmtl mat0\nKd 0.8 0.8 0.8\n")
+
+    obj_path = directory / "slats.obj"
+    lines = ["mtllib slats.mtl\n", "usemtl mat0\n"]
+    n_slats = 20
+    half_span = 0.020
+    step = (2.0 * half_span) / n_slats
+    v_idx = 1
+    for i in range(n_slats):
+        y = 10.0 + i * 2.0
+        ax = -half_span + (i + 0.5) * step
+        cx = y * ax
+        hx = y * (step * 0.45)
+        lines.append(f"v {cx - hx:.6f} {y:.6f} -5.0\n")
+        lines.append(f"v {cx + hx:.6f} {y:.6f} -5.0\n")
+        lines.append(f"v {cx + hx:.6f} {y:.6f} 5.0\n")
+        lines.append(f"v {cx - hx:.6f} {y:.6f} 5.0\n")
+        lines.append(f"f {v_idx} {v_idx + 1} {v_idx + 2} {v_idx + 3}\n")
+        v_idx += 4
+    obj_path.write_text("".join(lines))
+    return obj_path
+
+
+def _make_multi_return_survey(obj_path, max_returns=0, num_legs=2):
+    scanner = riegl_vz_400()
+    scanner.beam_divergence = "60 mrad"
+    scanner.device.max_returns = max_returns
+    scene = StaticScene(scene_parts=[ScenePart.from_obj(str(obj_path))])
+    multi_survey = Survey(scanner=scanner, platform=tripod(), scene=scene)
+    multi_survey.full_waveform_settings.beam_sample_quality = 7
+    multi_survey.full_waveform_settings.max_recording_span = "550 ns"
+    for _ in range(num_legs):
+        multi_survey.add_leg(
+            scanner_settings=ScannerSettings(
+                pulse_frequency=2000,
+                vertical_resolution="1 deg",
+                horizontal_resolution="1 deg",
+                min_vertical_angle="-1 deg",
+                max_vertical_angle="1 deg",
+            ),
+            platform_settings=PlatformSettings(x=0.0, y=0.0, z=0.0),
+            rotation_start_angle="-1 deg",
+            rotation_stop_angle="1 deg",
+        )
+    return multi_survey
+
+
+@pytest.mark.parametrize(
+    "output_format",
+    [OutputFormat.LAS, OutputFormat.LAZ, OutputFormat.LASPY],
+)
+def test_survey_run_las_return_overflow_clamps_and_warns_once(
+    tmp_path, caplog, output_format
+):
+    obj_path = _write_multi_return_slats_obj(tmp_path)
+    exec_settings = ExecutionSettings(
+        num_threads=1,
+        kdt_num_threads=1,
+        kdt_geom_num_threads=1,
+        progressbar=ProgressBarStrategy.NONE,
+    )
+
+    caplog.set_level(logging.WARNING)
+    set_rng_seed(42)
+    npy_points, _ = _make_multi_return_survey(obj_path, max_returns=0).run(
+        format=OutputFormat.NPY, execution_settings=exec_settings
+    )
+    assert npy_points["return_number"].max() > 15
+    assert npy_points["number_of_returns"].max() > 15
+    overflow_mask = (npy_points["return_number"] > 15) | (
+        npy_points["number_of_returns"] > 15
+    )
+    affected_pulses = len(
+        np.unique(
+            npy_points[["channel_id", "fullwave_index", "point_source_id"]][
+                overflow_mask
+            ]
+        )
+    )
+    assert affected_pulses > 1
+    assert not [
+        r
+        for r in caplog.records
+        if "exceeded the maximum LAS return limit" in r.getMessage()
+    ]
+
+    caplog.clear()
+    set_rng_seed(42)
+    if output_format == OutputFormat.LASPY:
+        las, _ = _make_multi_return_survey(obj_path, max_returns=0).run(
+            format=output_format, execution_settings=exec_settings
+        )
+        return_number = np.asarray(las.return_number)
+        number_of_returns = np.asarray(las.number_of_returns)
+    else:
+        ext = "*.las" if output_format == OutputFormat.LAS else "*.laz"
+        out_path = _make_multi_return_survey(obj_path, max_returns=0).run(
+            output_dir=tmp_path / output_format.name,
+            format=output_format,
+            execution_settings=exec_settings,
+        )
+        las_files = sorted(out_path.rglob(ext))
+        assert len(las_files) == 2
+        return_number = np.concatenate(
+            [np.asarray(laspy.read(f).return_number) for f in las_files]
+        )
+        number_of_returns = np.concatenate(
+            [np.asarray(laspy.read(f).number_of_returns) for f in las_files]
+        )
+
+    assert np.all(return_number >= 1)
+    assert np.all(return_number <= 15)
+    assert np.all(number_of_returns >= 1)
+    assert np.all(number_of_returns <= 15)
+    np.testing.assert_array_equal(
+        return_number, np.minimum(npy_points["return_number"], 15)
+    )
+    np.testing.assert_array_equal(
+        number_of_returns, np.minimum(npy_points["number_of_returns"], 15)
+    )
+
+    warnings = [
+        r.getMessage()
+        for r in caplog.records
+        if "exceeded the maximum LAS return limit" in r.getMessage()
+    ]
+    assert len(warnings) == 1
+    assert (
+        f"{affected_pulses} pulses exceeded the maximum LAS return limit of 15"
+        in warnings[0]
+    )
+
+
+def test_survey_run_xyz_keeps_uncapped_returns(tmp_path, caplog):
+    obj_path = _write_multi_return_slats_obj(tmp_path)
+    exec_settings = ExecutionSettings(
+        num_threads=1,
+        kdt_num_threads=1,
+        kdt_geom_num_threads=1,
+        progressbar=ProgressBarStrategy.NONE,
+    )
+
+    caplog.set_level(logging.WARNING)
+    set_rng_seed(42)
+    npy_points, _ = _make_multi_return_survey(obj_path, max_returns=0).run(
+        format=OutputFormat.NPY, execution_settings=exec_settings
+    )
+
+    set_rng_seed(42)
+    out_path = _make_multi_return_survey(obj_path, max_returns=0).run(
+        output_dir=tmp_path / "xyz",
+        format=OutputFormat.XYZ,
+        execution_settings=exec_settings,
+    )
+    xyz_files = sorted(out_path.rglob("*.xyz"))
+    assert len(xyz_files) == 2
+    xyz = np.vstack([np.atleast_2d(np.loadtxt(f)) for f in xyz_files])
+
+    assert xyz[:, 5].max() > 15
+    assert xyz[:, 6].max() > 15
+    np.testing.assert_array_equal(xyz[:, 5].astype(int), npy_points["return_number"])
+    np.testing.assert_array_equal(
+        xyz[:, 6].astype(int), npy_points["number_of_returns"]
+    )
+    assert not [
+        r
+        for r in caplog.records
+        if "exceeded the maximum LAS return limit" in r.getMessage()
+    ]
+
+
+@pytest.mark.parametrize(
+    "output_format",
+    [OutputFormat.LAS, OutputFormat.LAZ, OutputFormat.LASPY],
+)
+def test_survey_run_las_return_within_limit_no_warning(tmp_path, caplog, output_format):
+    obj_path = _write_multi_return_slats_obj(tmp_path)
+    exec_settings = ExecutionSettings(
+        num_threads=1,
+        kdt_num_threads=1,
+        kdt_geom_num_threads=1,
+        progressbar=ProgressBarStrategy.NONE,
+    )
+
+    caplog.set_level(logging.WARNING)
+    if output_format == OutputFormat.LASPY:
+        las, _ = _make_multi_return_survey(obj_path, max_returns=15).run(
+            format=output_format, execution_settings=exec_settings
+        )
+        number_of_returns = np.asarray(las.number_of_returns)
+    else:
+        ext = "*.las" if output_format == OutputFormat.LAS else "*.laz"
+        out_path = _make_multi_return_survey(obj_path, max_returns=15).run(
+            output_dir=tmp_path / output_format.name,
+            format=output_format,
+            execution_settings=exec_settings,
+        )
+        las_files = sorted(out_path.rglob(ext))
+        number_of_returns = np.concatenate(
+            [np.asarray(laspy.read(f).number_of_returns) for f in las_files]
+        )
+
+    assert number_of_returns.max() == 15
+    assert not [
+        r
+        for r in caplog.records
+        if "exceeded the maximum LAS return limit" in r.getMessage()
+    ]
