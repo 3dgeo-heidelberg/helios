@@ -2,6 +2,7 @@
 #define _HELIOS_FILEMS_BASE_MEASUREMENT_WRITER_H_
 
 #include <filems/factory/SyncFileMeasurementWriterFactory.h>
+#include <filems/util/LasReturnOverflowTracker.h>
 #include <filems/write/core/HeliosWriter.h>
 #include <scanner/Scanner.h>
 
@@ -57,6 +58,12 @@ protected:
    */
   std::unordered_map<std::string, std::shared_ptr<SyncFileWriter<WriteArgs...>>>
     writers{};
+  /**
+   * @brief Run-level tracker aggregating pulses that exceed LAS return limits
+   *  across all legs and channels so a single warning is emitted on finish.
+   */
+  std::shared_ptr<LasReturnOverflowTracker> returnOverflowTracker =
+    std::make_shared<LasReturnOverflowTracker>();
 
 public:
   // ***  CONSTRUCTION / DESTRUCTION  *** //

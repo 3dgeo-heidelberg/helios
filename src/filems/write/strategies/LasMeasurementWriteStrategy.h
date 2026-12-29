@@ -1,13 +1,17 @@
 #pragma once
 
+#include <filems/util/LasReturnOverflowTracker.h>
 #include <filems/util/LasWriterSpec.h>
 #include <filems/write/strategies/WriteStrategy.h>
 #include <scanner/Measurement.h>
 
+#include <algorithm>
 #include <glm/glm.hpp>
 #include <laswriter.hpp>
 #include <logger_core.hpp>
+#include <memory>
 #include <sstream>
+#include <utility>
 
 namespace helios {
 namespace filems {
@@ -40,13 +44,18 @@ protected:
    */
   LASwriter& lw;
   LasWriterSpec& spec;
+  std::shared_ptr<LasReturnOverflowTracker> returnOverflowTracker;
 
   bool isWarnRaised = false;
 
 public:
-  LasMeasurementWriteStrategy(LASwriter& lw, LasWriterSpec& spec)
+  LasMeasurementWriteStrategy(
+    LASwriter& lw,
+    LasWriterSpec& spec,
+    std::shared_ptr<LasReturnOverflowTracker> returnOverflowTracker = nullptr)
     : lw(lw)
     , spec(spec)
+    , returnOverflowTracker(std::move(returnOverflowTracker))
   {
   }
   virtual ~LasMeasurementWriteStrategy() = default;
@@ -87,11 +96,7 @@ protected:
     lp.set_Z(I32(shifted.z * spec.scaleFactorInverse));
     lp.set_intensity(spec.intensity.encode(m.intensity));
 
-    lp.set_return_number(U8(m.returnNumber));
-    lp.set_extended_return_number(U8(m.returnNumber));
-
-    lp.set_number_of_returns(U8(m.pulseReturnNumber));
-    lp.set_extended_number_of_returns(U8(m.pulseReturnNumber));
+    setReturnInfo(m);
 
     setClassification(m.classification);
 
@@ -103,6 +108,29 @@ protected:
     I32 const hoi = m.hitObjectId.empty() ? 0 : I32(std::stoi(m.hitObjectId));
     lp.set_attribute(spec.hoiAttrStart, hoi);
     lp.set_attribute(spec.ampAttrStart, F64(m.intensity));
+  }
+
+  void setReturnInfo(Measurement const& m)
+  {
+    auto& lp = spec.lp;
+    int const maxReturn = lp.extended_point_type ? 15 : 7;
+
+    if (m.returnNumber > maxReturn || m.pulseReturnNumber > maxReturn) {
+      if (returnOverflowTracker) {
+        returnOverflowTracker->record(
+          m.devIdx, m.fullwaveIndex, m.currentLegIndex, maxReturn);
+      }
+    }
+
+    int const legacyReturn = std::clamp(m.returnNumber, 0, 7);
+    int const legacyNumberOfReturns = std::clamp(m.pulseReturnNumber, 0, 7);
+    lp.set_return_number(U8(legacyReturn));
+    lp.set_number_of_returns(U8(legacyNumberOfReturns));
+
+    int const extReturn = std::clamp(m.returnNumber, 0, 15);
+    int const extNumberOfReturns = std::clamp(m.pulseReturnNumber, 0, 15);
+    lp.set_extended_return_number(U8(extReturn));
+    lp.set_extended_number_of_returns(U8(extNumberOfReturns));
   }
 
   void setClassification(int const classification)

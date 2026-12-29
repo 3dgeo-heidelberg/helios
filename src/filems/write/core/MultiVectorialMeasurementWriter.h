@@ -64,7 +64,8 @@ public:
       scaleFactors, // Scale factor
       shifts,       // Offset
       intensity,
-      isWriteHitObjectClass());
+      isWriteHitObjectClass(),
+      this->returnOverflowTracker);
   }
 };
 

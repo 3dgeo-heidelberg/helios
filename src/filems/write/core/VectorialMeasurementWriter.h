@@ -79,7 +79,8 @@ public:
       lasScale,  // Scale factor
       shift,     // Offset
       intensity,
-      isWriteHitObjectClass());
+      isWriteHitObjectClass(),
+      this->returnOverflowTracker);
   }
 };
 

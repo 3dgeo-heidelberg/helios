@@ -9,6 +9,7 @@
 
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace helios {
@@ -54,7 +55,8 @@ public:
     glm::dvec3 const offset = glm::dvec3(0, 0, 0),
     LasIntensitySettings intensity = {},
     bool const writeHitObjectClass = false,
-    bool const createWriter = true)
+    bool const createWriter = true,
+    std::shared_ptr<LasReturnOverflowTracker> returnOverflowTracker = nullptr)
     : LasSyncFileWriter<vector<Measurement> const&, glm::dvec3 const&>(
         path,
         compress,
@@ -62,8 +64,9 @@ public:
         offset,
         intensity,
         writeHitObjectClass,
-        createWriter)
-    , lmws(*lw, lws)
+        createWriter,
+        std::move(returnOverflowTracker))
+    , lmws(*lw, lws, this->returnOverflowTracker)
   {
     // Write strategy
     this->writeStrategy =

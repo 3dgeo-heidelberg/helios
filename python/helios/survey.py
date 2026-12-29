@@ -376,8 +376,34 @@ class Survey(Model, cpp_class=_helios.Survey):
                 las.z = measurements["position"][:, 2]
                 las.heliosAmplitude = measurements["intensity"]
                 las.intensity = las_intensity.encode(measurements["intensity"])
-                las.return_number = measurements["return_number"]
-                las.number_of_returns = measurements["number_of_returns"]
+                return_number = measurements["return_number"]
+                number_of_returns = measurements["number_of_returns"]
+                max_return_number = 15
+                return_overflow_mask = (return_number > max_return_number) | (
+                    number_of_returns > max_return_number
+                )
+                if return_overflow_mask.any():
+                    affected_pulses = len(
+                        np.unique(
+                            measurements[
+                                ["channel_id", "fullwave_index", "point_source_id"]
+                            ][return_overflow_mask]
+                        )
+                    )
+                    pulse_word = "pulse" if affected_pulses == 1 else "pulses"
+                    get_logger().warning(
+                        f"{affected_pulses} {pulse_word} exceeded the maximum LAS return limit of "
+                        f"{max_return_number}. Return numbers and number of returns above "
+                        f"{max_return_number} were clamped to {max_return_number}. "
+                        "NPY and XYZ outputs keep the original values."
+                    )
+
+                las.return_number = np.clip(return_number, 0, max_return_number).astype(
+                    np.uint8
+                )
+                las.number_of_returns = np.clip(
+                    number_of_returns, 0, max_return_number
+                ).astype(np.uint8)
                 las.gps_time = measurements["gps_time"]
                 las.classification = np.where(
                     not_in_range, 1, measurements["classification"]

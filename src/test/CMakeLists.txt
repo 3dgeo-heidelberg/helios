@@ -16,6 +16,7 @@ target_sources(
   "FunctionalPlatformTest.cpp"
   "GroveTest.cpp"
   "HPCTest.cpp"
+  "LasReturnOverflowTest.cpp"
   "LeafAngleDistributionTest.cpp"
   "NoiseTest.cpp"
   "PlaneFitterTest.cpp"

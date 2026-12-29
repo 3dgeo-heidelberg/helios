@@ -4,6 +4,7 @@
 #include <filems/write/comps/MultiLasSyncFileWriter.h>
 
 #include <memory>
+#include <utility>
 #include <vector>
 
 namespace helios {
@@ -48,14 +49,17 @@ public:
     std::vector<glm::dvec3> const& offset,
     LasIntensitySettings intensity,
     bool const writeHitObjectClass = false,
-    bool const createWriter = true)
-    : LasMultiVectorialSyncFileMeasurementWriter(path,
-                                                 compress,
-                                                 scaleFactor,
-                                                 offset,
-                                                 intensity,
-                                                 writeHitObjectClass,
-                                                 false)
+    bool const createWriter = true,
+    std::shared_ptr<LasReturnOverflowTracker> returnOverflowTracker = nullptr)
+    : LasMultiVectorialSyncFileMeasurementWriter(
+        path,
+        compress,
+        scaleFactor,
+        offset,
+        intensity,
+        writeHitObjectClass,
+        false,
+        std::move(returnOverflowTracker))
   {
     // If construct must create the writers
     if (createWriter) {

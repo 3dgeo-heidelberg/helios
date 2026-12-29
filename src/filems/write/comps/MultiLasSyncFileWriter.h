@@ -1,11 +1,13 @@
 #pragma once
 
+#include <filems/util/LasReturnOverflowTracker.h>
 #include <filems/util/LasWriterSpec.h>
 #include <filems/write/comps/MultiSyncFileWriter.h>
 
 #include <laswriter.hpp>
 
 #include <memory>
+#include <utility>
 #include <vector>
 
 namespace helios {
@@ -36,6 +38,16 @@ protected:
    * @brief Flag used to control the sync writer status
    */
   bool finished;
+  /**
+   * @brief Tracker for return numbers exceeding the LAS format limit
+   */
+  std::shared_ptr<LasReturnOverflowTracker> returnOverflowTracker;
+  /**
+   * @brief Whether this writer owns emitting the return overflow warning on
+   *  finish (true for standalone usage, false when shared with a run-level
+   *  BaseMeasurementWriter).
+   */
+  bool ownsReturnOverflowTracker = false;
 
 public:
   // ***  CONSTRUCTION / DESTRUCTION  *** //
@@ -48,15 +60,20 @@ public:
   /**
    * @brief Constructor for Synchronous Multi LAS file writer
    */
-  explicit MultiLasSyncFileWriter(std::vector<std::string> const& path,
-                                  bool const compress,
-                                  std::vector<double> const& scaleFactor,
-                                  std::vector<glm::dvec3> const& offset,
-                                  LasIntensitySettings intensity,
-                                  bool const writeHitObjectClass = false,
-                                  bool const createWriters = true)
+  explicit MultiLasSyncFileWriter(
+    std::vector<std::string> const& path,
+    bool const compress,
+    std::vector<double> const& scaleFactor,
+    std::vector<glm::dvec3> const& offset,
+    LasIntensitySettings intensity,
+    bool const writeHitObjectClass = false,
+    bool const createWriters = true,
+    std::shared_ptr<LasReturnOverflowTracker> tracker = nullptr)
     : MultiSyncFileWriter<WriteArgs...>(path)
     , finished(false)
+    , returnOverflowTracker(
+        tracker ? tracker : std::make_shared<LasReturnOverflowTracker>())
+    , ownsReturnOverflowTracker(tracker == nullptr)
   {
     // Initialize the specification for each LAS writer
     size_t nWriters = path.size();
@@ -134,6 +151,9 @@ public:
     }
     // Flag the MultiLasSyncFileWriter as finished
     finished = true;
+    if (ownsReturnOverflowTracker && returnOverflowTracker) {
+      returnOverflowTracker->flushAndWarn();
+    }
   }
 };
 
