@@ -10,7 +10,7 @@ If you plan to contribute a specific feature relevant to your work, please [open
 
 ## Development model
 
-The HELIOS++ git repository has currently two persisting branches: `main` and `alpha-dev`. `main` contains the latest development version of HELIOS++ and is used to create its stable releases. `alpha-dev` fulfills the same role for drastic changes which will only be part of a stable release in the next major release series. For your contributions, you should create a branch based on the current state of `main`. After development, you should push this branch to your fork of the repository and open a pull request against the `main` branch of the HELIOS++ main repository. Extensive Continuous Integration tests will run automatically on this PR. Please inspect the results of these tests and iterate your development until the tests pass. Then, please ping the maintainers for a code review. This workflow is widely known as [*GitHub Flow*](https://docs.github.com/en/get-started/using-github/github-flow).
+The HELIOS++ git repository has one persisting branches: `main`. For your contributions, you should create a branch based on the current state of `main`. After development, you should push this branch to your fork of the repository and open a pull request against the `main` branch of the HELIOS++ main repository. Extensive Continuous Integration tests will run automatically on this PR. Please inspect the results of these tests and iterate your development until the tests pass. Then, please ping the maintainers for a code review. This workflow is widely known as [*GitHub Flow*](https://docs.github.com/en/get-started/using-github/github-flow).
 
 ## Development installation
 
@@ -18,4 +18,4 @@ A suitable setup for development is documented [the installation section of the 
 
 ## Licensing and Copyright
 
-HELIOS++ uses a shared copyright model. This means that you keep the rights to your contributions, but agree to publish it under the [LGPL v3 license](https://github.com/3dgeo-heidelberg/helios/blob/main/COPYING.LESSER). When you contribute for the first time, feel free to add your name to the `authors` section of [CITATION.cff](https://github.com/3dgeo-heidelberg/helios/blob/main/CITATION.cff).
+HELIOS++ uses a shared copyright model. This means that you keep the rights to your contributions, but agree to publish it under the [LGPL v3 license](https://github.com/3dgeo-heidelberg/helios/blob/main/LICENSE.md). When you contribute for the first time, feel free to add your name to [COPYING.md](https://github.com/3dgeo-heidelberg/helios/blob/main/COPYING.md).

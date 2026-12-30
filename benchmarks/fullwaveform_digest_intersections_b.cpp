@@ -167,7 +167,7 @@ struct BenchmarkContext
       );
 
     scanner->getFWFSettings(0).beamSampleQuality = beamSampleQuality;
-    // Match the range spacing of alpha-dev's 0.25 ns bins.
+    // Match the range spacing of the legacy 0.25 ns bins.
     scanner->getFWFSettings(0).sampleSpacing_s = 0.5e-9;
 
     auto platform = std::make_shared<Platform>();

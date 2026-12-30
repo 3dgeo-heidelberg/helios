@@ -4,11 +4,9 @@ on:
   push:
     branches:
       - main
-      - alpha-dev
   pull_request:
     branches:
       - main
-      - alpha-dev
   workflow_dispatch:
     inputs:
       upload-outputs:
