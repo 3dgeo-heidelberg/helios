@@ -4,7 +4,7 @@ This directory provides several benchmarks for performance analyses using the [G
 
 ## Manual setup and basic usage
 
-1. If not already done, set up a Helios development installation as desribed in the [Helios Package README](https://github.com/3dgeo-heidelberg/helios/blob/alpha-dev/README.md#development-installation)
+1. If not already done, set up a Helios development installation as described in the [HELIOS++ Package README](https://github.com/3dgeo-heidelberg/helios#development-installation)
 2. Compile helios using CMake instead of pip: 
 
     ```
