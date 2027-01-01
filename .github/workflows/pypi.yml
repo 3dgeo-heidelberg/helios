@@ -33,7 +33,7 @@ jobs:
           fetch-depth: 0
 
       - name: Build wheels
-        uses: pypa/cibuildwheel@v3.4.1
+        uses: pypa/cibuildwheel@v4.4.0
         env:
           # For now, we only build 3.11 and 3.13 wheels because these are the two that would go
           # into Blender 4 and 5 extensions respectively.
