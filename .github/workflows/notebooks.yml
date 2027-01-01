@@ -23,7 +23,7 @@ jobs:
           fetch-depth: 0
 
       - name: Create Helios dev environment
-        uses: conda-incubator/setup-miniconda@v3.3.0
+        uses: conda-incubator/setup-miniconda@v4.1.0
         with:
           auto-update-conda: true
           auto-activate-base: false
